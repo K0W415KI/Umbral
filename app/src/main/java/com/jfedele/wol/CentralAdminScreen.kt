@@ -1,0 +1,649 @@
+package com.jfedele.wol
+
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.jfedele.wol.ui.LocalStatusColors
+import com.jfedele.wol.ui.Tabular
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val MaxWidth = 640.dp
+
+/** Lo que muestra el módulo de administración (sin red, así se puede dibujar en las pruebas). */
+data class AdminUi(
+    val sesion: Boolean,
+    val hayUsuario: Boolean = true,
+    val cargando: Boolean = false,
+    val info: AdminInfo? = null,
+    val equipos: List<AdminEquipo> = emptyList(),
+    val usuario: String? = null,
+    val sinConexion: Boolean = false,
+)
+
+/**
+ * Módulo nativo para administrar la Central desde WOL: entra con usuario y contraseña y usa la API de administración.
+ * La clave del vínculo de WOL no alcanza para administrar; si se cambia la clave de los celulares desde acá,
+ * WOL toma la nueva para seguir vinculado ([onLinkChanged]).
+ */
+@Composable
+fun CentralAdminScreen(
+    link: CentralLink,
+    repo: PcRepository,
+    onLinkChanged: (CentralLink) -> Unit,
+    onClose: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var actual by remember { mutableStateOf(link) }
+    val cliente = remember {
+        CentralAdmin({ actual }, repo.loadCentralSession()) { host ->
+            if (host != actual.hosts.first()) {
+                actual = actual.copy(hosts = listOf(host) + (actual.hosts - host))
+                onLinkChanged(actual)
+            }
+        }
+    }
+    var ui by remember { mutableStateOf(AdminUi(sesion = cliente.token != null, cargando = true)) }
+    var editando by remember { mutableStateOf<AdminEquipo?>(null) }
+    var nuevo by remember { mutableStateOf(false) }
+    var errorEquipo by remember { mutableStateOf<String?>(null) }
+    var aQuitar by remember { mutableStateOf<AdminEquipo?>(null) }
+    var qr by remember { mutableStateOf<ImageBitmap?>(null) }
+    var confirmarClave by remember { mutableStateOf(false) }
+    var cambiandoContrasena by remember { mutableStateOf(false) }
+    var errorContrasena by remember { mutableStateOf<String?>(null) }
+    var errorEntrar by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(onBack = onClose)
+
+    fun aviso(t: String) = scope.launch { snackbar.showSnackbar(t) }
+
+    fun sinSesion(motivo: String?) {
+        cliente.token = null
+        repo.saveCentralSession(null)
+        ui = ui.copy(sesion = false, cargando = false)
+        errorEntrar = motivo
+    }
+
+    /** Resuelve un resultado: null si hubo que mostrar un error (ya avisado). */
+    fun <T> resolver(r: AdminResult<T>): T? = when (r) {
+        is AdminResult.Ok -> r.value
+        is AdminResult.Error -> { aviso(r.detalle); null }
+        AdminResult.SinSesion -> { sinSesion("La sesión venció o la contraseña cambió. Entrá de nuevo."); null }
+        AdminResult.Unreachable -> { ui = ui.copy(sinConexion = true, cargando = false); aviso("La Central no responde. ¿Tenés Tailscale prendido?"); null }
+    }
+
+    fun cargar() = scope.launch {
+        ui = ui.copy(cargando = true)
+        val info = resolver(cliente.info()) ?: return@launch
+        val equipos = resolver(cliente.equipos()) ?: return@launch
+        val usuario = resolver(cliente.usuario())
+        ui = ui.copy(sesion = true, info = info, equipos = equipos, usuario = usuario, cargando = false, sinConexion = false)
+    }
+
+    LaunchedEffect(Unit) {
+        if (cliente.token != null) cargar()
+        else ui = when (val r = cliente.hayUsuario()) {
+            is AdminResult.Ok -> ui.copy(hayUsuario = r.value, cargando = false)
+            AdminResult.Unreachable -> ui.copy(sinConexion = true, cargando = false)
+            else -> ui.copy(cargando = false)
+        }
+    }
+
+    fun entrar(usuario: String, contrasena: String, recordar: Boolean) = scope.launch {
+        ui = ui.copy(cargando = true)
+        when (val r = cliente.entrar(usuario, contrasena, recordar)) {
+            is AdminResult.Ok -> {
+                errorEntrar = null
+                if (recordar) repo.saveCentralSession(r.value.first, r.value.second) else repo.saveCentralSession(null)
+                cargar()
+            }
+            is AdminResult.Error -> { errorEntrar = r.detalle; ui = ui.copy(cargando = false) }
+            AdminResult.Unreachable -> { errorEntrar = "La Central no responde. ¿Tenés Tailscale prendido?"; ui = ui.copy(cargando = false) }
+            AdminResult.SinSesion -> { errorEntrar = "Usuario o contraseña incorrectos."; ui = ui.copy(cargando = false) }
+        }
+    }
+
+    fun escanearMonitor() {
+        val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(ctx, opts).startScan()
+            .addOnSuccessListener { code ->
+                val raw = code.rawValue ?: return@addOnSuccessListener
+                if (Monitor.parseVinculo(raw) == null) { aviso("Ese código no es del Monitor del sistema"); return@addOnSuccessListener }
+                scope.launch {
+                    resolver(cliente.agregarDesdeMonitor(raw))?.let { aviso("${it.nombre} quedó guardada en la Central"); cargar() }
+                }
+            }
+            .addOnFailureListener { aviso("No se pudo abrir el escáner") }
+    }
+
+    CentralAdminContent(
+        ui = ui,
+        snackbar = snackbar,
+        errorEntrar = errorEntrar,
+        onClose = onClose,
+        onRefresh = { cargar() },
+        onEntrar = ::entrar,
+        onAgregar = { errorEquipo = null; nuevo = true },
+        onEscanear = ::escanearMonitor,
+        onEditar = { errorEquipo = null; editando = it },
+        onQuitar = { aQuitar = it },
+        onVerQr = {
+            scope.launch {
+                resolver(cliente.qrVinculo())?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.let { qr = it.asImageBitmap() } }
+            }
+        },
+        onCambiarClave = { confirmarClave = true },
+        onCambiarContrasena = { errorContrasena = null; cambiandoContrasena = true },
+        onSalir = {
+            scope.launch { cliente.salir(); sinSesion(null) }
+        },
+    )
+
+    if (nuevo || editando != null) {
+        EquipoAdminDialog(
+            inicial = editando,
+            error = errorEquipo,
+            onCancelar = { nuevo = false; editando = null },
+            onGuardar = { nombre, mac, ip, puerto ->
+                scope.launch {
+                    when (val r = cliente.guardar(editando?.id, nombre, mac, ip, puerto)) {
+                        is AdminResult.Ok -> { nuevo = false; editando = null; aviso("${r.value.nombre} quedó guardada"); cargar() }
+                        is AdminResult.Error -> errorEquipo = r.detalle
+                        else -> resolver(r)
+                    }
+                }
+            },
+        )
+    }
+
+    aQuitar?.let { e ->
+        AlertDialog(
+            onDismissRequest = { aQuitar = null },
+            title = { Text("¿Quitar ${e.nombre} de la Central?") },
+            text = { Text("No vas a poder encenderla desde afuera hasta que la vuelvas a cargar.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    aQuitar = null
+                    scope.launch { resolver(cliente.quitar(e.id))?.let { aviso("Se quitó ${e.nombre}"); cargar() } }
+                }) { Text("Quitar") }
+            },
+            dismissButton = { TextButton(onClick = { aQuitar = null }) { Text("Cancelar") } },
+        )
+    }
+
+    qr?.let { img ->
+        AlertDialog(
+            onDismissRequest = { qr = null },
+            title = { Text("Vincular otro celular") },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Image(img, "Código para vincular un celular", Modifier.size(240.dp).clip(MaterialTheme.shapes.medium))
+                    Spacer(Modifier.height(12.dp))
+                    Text("En el otro celular, en Wake on LAN, tocá el ícono de QR y escaneá este código.", textAlign = TextAlign.Center)
+                }
+            },
+            confirmButton = { TextButton(onClick = { qr = null }) { Text("Listo") } },
+        )
+    }
+
+    if (confirmarClave) {
+        AlertDialog(
+            onDismissRequest = { confirmarClave = false },
+            title = { Text("¿Cambiar la clave de los celulares?") },
+            text = { Text("Los otros celulares vinculados van a tener que volver a escanear el código. Este se actualiza solo.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarClave = false
+                    scope.launch {
+                        val enlace = resolver(cliente.cambiarClaveCelulares()) ?: return@launch
+                        Central.parseLink(enlace)?.let { nuevoLink ->
+                            // Las direcciones que ya funcionan van primero; la clave es la nueva.
+                            actual = actual.copy(key = nuevoLink.key, hosts = (actual.hosts + nuevoLink.hosts).distinct())
+                            onLinkChanged(actual)
+                        }
+                        aviso("Clave nueva. Volvé a vincular los otros celulares.")
+                    }
+                }) { Text("Cambiar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmarClave = false }) { Text("Cancelar") } },
+        )
+    }
+
+    if (cambiandoContrasena) {
+        ContrasenaDialog(
+            error = errorContrasena,
+            onCancelar = { cambiandoContrasena = false },
+            onCambiar = { actualPass, nueva ->
+                val usuario = ui.usuario ?: return@ContrasenaDialog
+                scope.launch {
+                    when (val r = cliente.cambiarContrasena(usuario, nueva, actualPass)) {
+                        is AdminResult.Ok -> {
+                            // Cambiarla cierra todas las sesiones: se vuelve a entrar con la nueva.
+                            val recordar = repo.loadCentralSession() != null
+                            (cliente.entrar(usuario, nueva, recordar) as? AdminResult.Ok)?.let {
+                                if (recordar) repo.saveCentralSession(it.value.first, it.value.second)
+                            }
+                            cambiandoContrasena = false
+                            aviso("Contraseña cambiada. Se cerraron las sesiones de otros equipos.")
+                        }
+                        is AdminResult.Error -> errorContrasena = r.detalle
+                        else -> { cambiandoContrasena = false; resolver(r) }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CentralAdminContent(
+    ui: AdminUi,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    errorEntrar: String? = null,
+    onClose: () -> Unit = {},
+    onRefresh: () -> Unit = {},
+    onEntrar: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onAgregar: () -> Unit = {},
+    onEscanear: () -> Unit = {},
+    onEditar: (AdminEquipo) -> Unit = {},
+    onQuitar: (AdminEquipo) -> Unit = {},
+    onVerQr: () -> Unit = {},
+    onCambiarClave: () -> Unit = {},
+    onCambiarContrasena: () -> Unit = {},
+    onSalir: () -> Unit = {},
+) {
+    val cs = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    Scaffold(
+        containerColor = cs.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Central", modifier = Modifier.semantics { heading() })
+                        ui.info?.let { Text(it.nombre, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") }
+                },
+                actions = {
+                    if (ui.sesion) {
+                        IconButton(onClick = onRefresh, enabled = !ui.cargando) { Icon(Icons.Rounded.Refresh, "Actualizar") }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Más opciones") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Cambiar contraseña") },
+                                    leadingIcon = { Icon(Icons.Rounded.Password, null) },
+                                    onClick = { menu = false; onCambiarContrasena() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Cerrar sesión") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, null) },
+                                    onClick = { menu = false; onSalir() },
+                                )
+                            }
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background),
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            if (!ui.sesion) EntrarCentral(ui, errorEntrar, onEntrar)
+            else LazyColumn(
+                Modifier.fillMaxSize().widthIn(max = MaxWidth),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (ui.cargando && ui.info == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                ui.info?.let { info -> item(key = "salud") { Salud(info) } }
+                item(key = "t-equipos") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Equipos", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                        IconButton(onClick = onEscanear) { Icon(Icons.Rounded.QrCodeScanner, "Agregar con el código del Monitor") }
+                        FilledTonalButton(onClick = onAgregar) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Agregar")
+                        }
+                    }
+                }
+                if (ui.equipos.isEmpty() && !ui.cargando) item {
+                    Text(
+                        "No hay equipos en la Central. Agregalos a mano o con el código del Monitor de cada PC.",
+                        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                    )
+                }
+                items(ui.equipos, key = { it.id }) { e -> EquipoAdmin(e, { onEditar(e) }, { onQuitar(e) }) }
+                ui.info?.let { info ->
+                    item(key = "celular") { EsteCelular(info) }
+                    item(key = "vinculos") { Vinculos(onVerQr, onCambiarClave) }
+                    item(key = "accesos") { Accesos(info.accesos) }
+                }
+                ui.usuario?.let { u ->
+                    item(key = "cuenta") {
+                        Text(
+                            "Sesión de $u", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntrarCentral(ui: AdminUi, error: String?, onEntrar: (String, String, Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var usuario by rememberSaveable { mutableStateOf("") }
+    var contrasena by remember { mutableStateOf("") }
+    var recordar by rememberSaveable { mutableStateOf(true) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).widthIn(max = 440.dp).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(88.dp).clip(CircleShape).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Hub, null, Modifier.size(40.dp), tint = cs.onPrimaryContainer)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Administrar la Central", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Entrá con el usuario y la contraseña que creaste para el panel de la Central.",
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(20.dp))
+        if (ui.sinConexion) {
+            Nota(Icons.Rounded.CloudOff, "La Central no responde. Revisá que esté encendida y que tengas Tailscale prendido.", grave = true)
+            Spacer(Modifier.height(12.dp))
+        } else if (!ui.hayUsuario) {
+            Nota(Icons.Rounded.Info, "Todavía no hay usuario. En la Central tocá «Administrar desde otro equipo» y escaneá el código para crearlo.", grave = false)
+            Spacer(Modifier.height(12.dp))
+        }
+        OutlinedTextField(
+            usuario, { usuario = it }, label = { Text("Usuario") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            contrasena, { contrasena = it }, label = { Text("Contraseña") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        )
+        Row(
+            Modifier.fillMaxWidth().clickable { recordar = !recordar }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(recordar, { recordar = it })
+            Text("Recordar en este celular (30 días)")
+        }
+        error?.let {
+            Spacer(Modifier.height(4.dp))
+            Nota(Icons.Rounded.ErrorOutline, it, grave = true)
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = { onEntrar(usuario, contrasena, recordar); contrasena = "" },
+            enabled = !ui.cargando && usuario.isNotBlank() && contrasena.isNotEmpty() && ui.hayUsuario,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+            if (ui.cargando) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Text("Entrar")
+        }
+    }
+}
+
+@Composable
+private fun Nota(icono: ImageVector, texto: String, grave: Boolean) {
+    val st = LocalStatusColors.current
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.medium, color = if (grave) cs.errorContainer else st.wakingContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+            Icon(icono, null, tint = if (grave) cs.onErrorContainer else st.waking)
+            Spacer(Modifier.width(12.dp))
+            Text(texto, style = MaterialTheme.typography.bodyMedium, color = if (grave) cs.onErrorContainer else cs.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun Salud(info: AdminInfo) {
+    val st = LocalStatusColors.current
+    val problemas = info.problemas()
+    if (problemas.isEmpty()) {
+        Surface(shape = MaterialTheme.shapes.medium, color = st.onlineContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = st.online)
+                Spacer(Modifier.width(12.dp))
+                Text("Todo en orden: atiende pedidos", style = MaterialTheme.typography.titleSmall, color = st.online)
+            }
+        }
+    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        problemas.forEach { (grave, texto) -> Nota(if (grave) Icons.Rounded.ErrorOutline else Icons.Rounded.Warning, texto, grave) }
+    }
+}
+
+@Composable
+private fun EquipoAdmin(e: AdminEquipo, onEditar: () -> Unit, onQuitar: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(onClick = onEditar, shape = MaterialTheme.shapes.large, color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Computer, null, tint = cs.onSurfaceVariant)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.nombre, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(e.mac, style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant)
+                Text(
+                    when {
+                        e.conMonitor -> "Con Monitor del sistema"
+                        e.ip.isNotBlank() -> "Estado por ${e.ip}:${e.puerto}"
+                        else -> "Sin chequeo de estado"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onQuitar) { Icon(Icons.Rounded.DeleteOutline, "Quitar ${e.nombre}", tint = cs.onSurfaceVariant) }
+        }
+    }
+}
+
+@Composable
+private fun Tarjeta(titulo: String, contenido: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Text(titulo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(12.dp))
+            contenido()
+        }
+    }
+}
+
+@Composable
+private fun Dato(etiqueta: String, valor: String, malo: Boolean = false) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(etiqueta, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.width(128.dp))
+        Text(valor, style = MaterialTheme.typography.bodyMedium.merge(Tabular), color = if (malo) cs.error else cs.onSurface)
+    }
+}
+
+private fun fecha(ms: Long) = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(ms))
+private fun hora(ms: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+
+@Composable
+private fun EsteCelular(i: AdminInfo) = Tarjeta("Celular de la Central") {
+    val ts = i.direcciones.firstOrNull { it.startsWith("100.") }
+    val casa = i.direcciones.firstOrNull { !it.startsWith("100.") }
+    Dato("Modelo", "${i.nombre} · Android ${i.android}")
+    Dato("Versión", i.version)
+    Dato("Tailscale", ts ?: "inactivo", ts == null)
+    Dato("En casa", casa?.let { "$it · puerto ${i.puerto}" } ?: "sin Wi-Fi", casa == null)
+    i.salud.senalWifi?.let { s ->
+        Dato("Señal Wi-Fi", "$s dBm · " + when { s >= -60 -> "buena"; s >= -72 -> "regular"; else -> "débil" }, s < -72)
+    }
+    i.bateria?.let { b ->
+        Dato("Batería", "${b.nivel ?: "?"} %" + if (b.enchufada) " · enchufada" else " · SIN CARGADOR", !b.enchufada)
+        b.temperatura?.let { Dato("Temperatura", "%.1f °C".format(it), it >= 40) }
+        Dato("Salud", b.salud, b.salud != "buena" && b.salud != "desconocida")
+    }
+    Dato("Activa desde", fecha(i.activaDesde))
+    i.salud.encendidoDesde?.let { Dato("Encendido desde", fecha(it)) }
+}
+
+@Composable
+private fun Vinculos(onVerQr: () -> Unit, onCambiarClave: () -> Unit) = Tarjeta("Celulares vinculados") {
+    Text(
+        "Para vincular otro celular, mostrá el código y escanealo desde Wake on LAN en ese celular.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onVerQr) {
+            Icon(Icons.Rounded.QrCode2, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Mostrar código")
+        }
+        TextButton(onClick = onCambiarClave, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+            Text("Cambiar clave")
+        }
+    }
+}
+
+@Composable
+private fun Accesos(accesos: List<AdminAcceso>) = Tarjeta("Últimos accesos") {
+    val cs = MaterialTheme.colorScheme
+    if (accesos.isEmpty()) Text("Todavía nadie se conectó.", color = cs.onSurfaceVariant)
+    accesos.take(12).forEachIndexed { i, a ->
+        if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp), color = cs.outlineVariant)
+        Row(verticalAlignment = Alignment.Top) {
+            Text(hora(a.hora), style = MaterialTheme.typography.bodySmall.merge(Tabular), modifier = Modifier.width(52.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${if (a.panel) "Administración" else "Celular"} · ${a.metodo} ${a.ruta.removePrefix("/api/v1")}",
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Text("${if (a.tailscale) "Tailscale" else "en casa"} · ${a.ip}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EquipoAdminDialog(
+    inicial: AdminEquipo?,
+    error: String?,
+    onCancelar: () -> Unit,
+    onGuardar: (String, String, String, Int) -> Unit,
+) {
+    var nombre by remember { mutableStateOf(inicial?.nombre ?: "") }
+    var mac by remember { mutableStateOf(inicial?.mac ?: "") }
+    var ip by remember { mutableStateOf(inicial?.ip ?: "") }
+    var puerto by remember { mutableStateOf((inicial?.puerto ?: 3389).toString()) }
+    val macOk = WakeOnLan.isValidMac(mac)
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text(if (inicial == null) "Nuevo equipo en la Central" else "Editar ${inicial.nombre}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(nombre, { nombre = it }, label = { Text("Nombre") }, singleLine = true)
+                OutlinedTextField(
+                    mac, { mac = it }, label = { Text("MAC") }, singleLine = true, isError = mac.isNotBlank() && !macOk,
+                    supportingText = { Text("En la PC: ipconfig /all › Dirección física") },
+                )
+                OutlinedTextField(
+                    ip, { ip = it }, label = { Text("IP en casa (opcional)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                if (inicial?.conMonitor != true) {
+                    OutlinedTextField(
+                        puerto, { puerto = it.filter(Char::isDigit).take(5) }, label = { Text("Puerto para ver si está prendida") },
+                        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                } else {
+                    Text("Con Monitor del sistema: el estado sale de ahí.", style = MaterialTheme.typography.bodySmall)
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = nombre.isNotBlank() && macOk, onClick = {
+                onGuardar(nombre.trim(), WakeOnLan.normalizeMac(mac), ip.trim(), puerto.toIntOrNull()?.takeIf { it in 1..65535 } ?: 3389)
+            }) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun ContrasenaDialog(error: String?, onCancelar: () -> Unit, onCambiar: (String, String) -> Unit) {
+    var actual by remember { mutableStateOf("") }
+    var nueva by remember { mutableStateOf("") }
+    var repetir by remember { mutableStateOf("") }
+    val pw = PasswordVisualTransformation()
+    val kb = KeyboardOptions(keyboardType = KeyboardType.Password)
+    val distintas = repetir.isNotEmpty() && repetir != nueva
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("Cambiar contraseña") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(actual, { actual = it }, label = { Text("Contraseña actual") }, singleLine = true, visualTransformation = pw, keyboardOptions = kb)
+                OutlinedTextField(
+                    nueva, { nueva = it }, label = { Text("Contraseña nueva") }, singleLine = true, visualTransformation = pw, keyboardOptions = kb,
+                    supportingText = { Text("Al menos 10 caracteres") },
+                )
+                OutlinedTextField(
+                    repetir, { repetir = it }, label = { Text("Repetila") }, singleLine = true, visualTransformation = pw, keyboardOptions = kb,
+                    isError = distintas, supportingText = { if (distintas) Text("No coinciden") },
+                )
+                Text("Se cierran las sesiones de otros equipos.", style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = actual.isNotEmpty() && nueva.length >= 10 && nueva == repetir, onClick = { onCambiar(actual, nueva) }) { Text("Cambiar") }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
+}

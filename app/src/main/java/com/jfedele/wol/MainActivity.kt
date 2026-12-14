@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -68,6 +69,8 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
     val haptic = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     var pcs by remember { mutableStateOf(repo.load()) }
+    var central by remember { mutableStateOf(repo.loadCentral()) }
+    var adminCentral by rememberSaveable { mutableStateOf(false) }
     val ui = remember { mutableStateMapOf<String, PcUi>() }
     val jobs = remember { mutableMapOf<String, Job>() }
     var editor by remember { mutableStateOf<EditorTarget?>(null) }
@@ -80,8 +83,34 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
     fun persist(list: List<Pc>) { pcs = list; repo.save(list) }
     fun toast(msg: String) = scope.launch { snackbar.showSnackbar(msg, withDismissAction = false) }
 
-    /** Consulta al Monitor (si está vinculado) y, si no responde, el puerto TCP. Guarda primero la IP que respondió. */
-    suspend fun probe(pc: Pc): PcUi {
+    /** La Central respondió desde [host]: se prueba primero la próxima vez. */
+    fun rememberCentralHost(link: CentralLink, host: String) {
+        if (host == link.hosts.first()) return
+        val moved = link.copy(hosts = listOf(host) + (link.hosts - host))
+        central = moved
+        repo.saveCentral(moved)
+    }
+
+    /** Estado según la Central (para cuando no se llega directo a la PC). Null si la Central no sirvió. */
+    suspend fun probeViaCentral(pc: Pc): PcUi? {
+        val link = central ?: return null
+        val id = pc.centralId ?: return null
+        return when (val r = Central.detail(link, id)) {
+            is CentralResult.Ok -> {
+                rememberCentralHost(link, r.host)
+                val d = r.value
+                when (d.on) {
+                    true -> PcUi(Phase.ONLINE, estado = d.estado, monitorIssue = if (d.keyIssue) MonitorIssue.KEY else null)
+                    false -> PcUi(Phase.OFFLINE)
+                    null -> null
+                }
+            }
+            else -> null
+        }
+    }
+
+    /** Directo: Monitor (si está vinculado) y, si no responde, el puerto TCP. Guarda primero la IP que respondió. */
+    suspend fun probeDirect(pc: Pc): PcUi {
         val link = pc.monitor
         var issue: MonitorIssue? = null
         if (link != null) {
@@ -101,10 +130,17 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
         return PcUi(if (WakeOnLan.isOnline(pc)) Phase.ONLINE else Phase.OFFLINE, monitorIssue = issue)
     }
 
+    /** Directo primero; si así no se confirma que está prendida, le pregunta a la Central (desde afuera es la única que llega). */
+    suspend fun probe(pc: Pc): PcUi {
+        val direct = probeDirect(pc)
+        if (direct.phase == Phase.ONLINE || pc.centralId == null) return direct
+        return probeViaCentral(pc) ?: direct
+    }
+
     suspend fun check(pc: Pc, quiet: Boolean = false) {
         val cur = ui[pc.id]?.phase
         if (cur == Phase.SENDING || cur == Phase.WAKING) return
-        if (pc.checkHost.isBlank() && pc.monitor == null) { if (cur == null) ui[pc.id] = PcUi(Phase.UNKNOWN); return }
+        if (pc.checkHost.isBlank() && pc.monitor == null && pc.centralId == null) { if (cur == null) ui[pc.id] = PcUi(Phase.UNKNOWN); return }
         if (!quiet) ui[pc.id] = (ui[pc.id] ?: PcUi()).copy(phase = Phase.CHECKING)
         val result = probe(pc)
         val now = ui[pc.id]?.phase
@@ -123,9 +159,17 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
         jobs[pc.id] = scope.launch {
             ui[pc.id] = PcUi(Phase.SENDING)
             try {
-                WakeOnLan.wake(ctx, pc)
+                // Directo (sirve en casa o con destino remoto) y, si está vinculada, también por la Central
+                // (sirve desde cualquier lado). Mandarlo dos veces no hace daño; alcanza con que salga por uno.
+                val local = runCatching { WakeOnLan.wake(ctx, pc) }
+                val viaCentral = central?.let { link ->
+                    pc.centralId?.let { id ->
+                        (Central.wake(link, id) as? CentralResult.Ok)?.also { rememberCentralHost(link, it.host) } != null
+                    }
+                } ?: false
+                if (!viaCentral) local.getOrThrow()
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                if (pc.checkHost.isBlank() && pc.monitor == null) {
+                if (pc.checkHost.isBlank() && pc.monitor == null && pc.centralId == null) {
                     ui[pc.id] = PcUi(Phase.SENT)
                     toast("Señal enviada a ${pc.name}")
                     return@launch
@@ -172,7 +216,7 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
                 delay(5_000)
                 tick++
                 coroutineScope {
-                    pcs.filter { it.monitor != null && (it.id == detail || tick % 3 == 0) }
+                    pcs.filter { (it.monitor != null || it.centralId != null) && (it.id == detail || tick % 3 == 0) }
                         .forEach { launch { check(it, quiet = true) } }
                 }
             }
@@ -202,8 +246,39 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
         }
     }
 
+    /** QR de la Central: se guarda el vínculo y se suman sus PC (las que ya están, por MAC, quedan asociadas). */
+    fun linkCentral(link: CentralLink) {
+        central = link
+        repo.saveCentral(link)
+        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        scope.launch {
+            when (val r = Central.pcs(link)) {
+                is CentralResult.Ok -> {
+                    rememberCentralHost(link, r.host)
+                    var list = pcs
+                    var added = 0
+                    r.value.forEach { c ->
+                        val mac = WakeOnLan.normalizeMac(c.mac)
+                        val existing = list.firstOrNull { WakeOnLan.normalizeMac(it.mac) == mac }
+                        list = if (existing != null) list.map { if (it.id == existing.id) it.copy(centralId = c.id) else it }
+                        else { added++; list + Pc(name = c.name, mac = mac, centralId = c.id) }
+                    }
+                    persist(list)
+                    toast(
+                        "${link.name} quedó vinculada · ${r.value.size} " + (if (r.value.size == 1) "equipo" else "equipos") +
+                            (if (added > 0) " ($added nuevos)" else "")
+                    )
+                    refreshAll()
+                }
+                CentralResult.Unauthorized -> toast("La Central rechazó la clave: generá el código de nuevo")
+                CentralResult.Unreachable -> toast("Se guardó la Central, pero no respondió. Revisá que esté activa y con Tailscale.")
+            }
+        }
+    }
+
     fun handleLink(raw: String?) {
         if (raw.isNullOrBlank()) return
+        Central.parseLink(raw)?.let { linkCentral(it); return }
         val v = Monitor.parseVinculo(raw)
         if (v == null) { toast("Ese código no es del Monitor del sistema"); return }
         val lan = v.link.hosts.firstOrNull { !it.startsWith("100.") } ?: v.link.hosts.first()
@@ -234,6 +309,18 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
             }
     }
 
+    // Módulo nativo para administrar la Central (con usuario y contraseña, aparte del vínculo).
+    val linkCentral = central
+    if (adminCentral && linkCentral != null) {
+        CentralAdminScreen(
+            link = linkCentral,
+            repo = repo,
+            onLinkChanged = { central = it; repo.saveCentral(it) },
+            onClose = { adminCentral = false; scope.launch { refreshAll() } },
+        )
+        return
+    }
+
     WolScreen(
         pcs = pcs,
         states = ui,
@@ -250,6 +337,8 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
             detail = pc.id
             scope.launch { check(pc, quiet = true) }
         },
+        viaCentral = central != null,
+        onCentral = if (central != null) ({ adminCentral = true }) else null,
         update = update,
         onUpdate = ::startUpdate,
         onDismissUpdate = { update = null },
