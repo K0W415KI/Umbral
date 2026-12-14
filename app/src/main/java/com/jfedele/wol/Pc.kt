@@ -1,0 +1,58 @@
+package com.jfedele.wol
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * Una PC configurada.
+ * @param host       Dirección destino del magic packet. Vacío = broadcast de la red Wi-Fi actual.
+ *                   Para encender desde afuera: tu IP pública / DDNS con port forwarding UDP.
+ * @param port       Puerto UDP (9 es el estándar, a veces 7).
+ * @param checkHost  IP de la PC para verificar si está prendida (opcional).
+ * @param checkPort  Puerto TCP que la PC tiene abierto cuando está prendida (3389 RDP, 445 SMB, 22 SSH...).
+ */
+data class Pc(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val mac: String,
+    val host: String = "",
+    val port: Int = 9,
+    val checkHost: String = "",
+    val checkPort: Int = 3389,
+)
+
+class PcRepository(context: Context) {
+    private val prefs = context.getSharedPreferences("wol", Context.MODE_PRIVATE)
+
+    fun load(): List<Pc> {
+        val raw = prefs.getString("pcs", null) ?: return emptyList()
+        val arr = JSONArray(raw)
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Pc(
+                id = o.getString("id"),
+                name = o.getString("name"),
+                mac = o.getString("mac"),
+                host = o.optString("host", ""),
+                port = o.optInt("port", 9),
+                checkHost = o.optString("checkHost", ""),
+                checkPort = o.optInt("checkPort", 3389),
+            )
+        }
+    }
+
+    fun save(pcs: List<Pc>) {
+        val arr = JSONArray()
+        pcs.forEach {
+            arr.put(
+                JSONObject()
+                    .put("id", it.id).put("name", it.name).put("mac", it.mac)
+                    .put("host", it.host).put("port", it.port)
+                    .put("checkHost", it.checkHost).put("checkPort", it.checkPort)
+            )
+        }
+        prefs.edit().putString("pcs", arr.toString()).apply()
+    }
+}

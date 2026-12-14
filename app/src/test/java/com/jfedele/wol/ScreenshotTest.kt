@@ -1,0 +1,77 @@
+package com.jfedele.wol
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.jfedele.wol.ui.WolTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xxhdpi")
+class ScreenshotTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val pcs = listOf(
+        Pc("a", "PC Escritorio", "1C:69:7A:0B:2F:4D", checkHost = "192.168.1.50"),
+        Pc("b", "Notebook trabajo", "A4:BB:6D:12:90:EE", checkHost = "192.168.1.61"),
+        Pc("c", "Servidor Plex", "00:11:32:AB:CD:01", checkHost = "192.168.1.10"),
+        Pc("d", "PC del living", "70:85:C2:44:10:9F"),
+    )
+    private val states = mapOf(
+        "a" to PcUi(Phase.WAKING, System.currentTimeMillis() - 23_000),
+        "b" to PcUi(Phase.OFFLINE),
+        "c" to PcUi(Phase.ONLINE),
+        "d" to PcUi(Phase.SENT),
+    )
+
+    private fun shot(name: String, dark: Boolean, content: @Composable () -> Unit) {
+        rule.setContent {
+            WolTheme(dark = dark) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onRoot().captureRoboImage("../screenshots/$name.png")
+    }
+
+    @Composable private fun home(list: List<Pc>, wifi: Boolean = true) = WolScreen(
+        list, states, wifi, false, SnackbarHostState(), {}, {}, {}, {}, {},
+    )
+
+    @Test fun homeDark() = shot("1_inicio_oscuro", true) { home(pcs) }
+    @Test fun homeLight() = shot("2_inicio_claro", false) { home(pcs) }
+    @Test fun emptyDark() = shot("3_vacio", true) { home(emptyList()) }
+
+    @Test fun discoveryDark() = shot("4_busqueda", true) {
+        DiscoveryContent(
+            devices = sortDevices(listOf(
+                FoundDevice("192.168.1.50", "DESKTOP-JF01", "1C:69:7A:0B:2F:4D", 3389),
+                FoundDevice("192.168.1.10", "PLEX-SRV", "00:11:32:AB:CD:01", 445),
+                FoundDevice("192.168.1.34", null, null, 22),
+            )),
+            knownMacs = setOf("00:11:32:AB:CD:01"),
+            running = true, progress = 0.62f, error = null,
+            onRetry = {}, onPick = {}, onManual = {},
+        )
+    }
+
+    @Test fun editorDark() = shot("5_editor", true) {
+        PcEditorContent(
+            EditorTarget(Pc(name = "DESKTOP-JF01", mac = "1C:69:7A:0B:2F:4D", checkHost = "192.168.1.50"), isNew = true),
+            onSave = {}, onDelete = null, onCancel = {},
+        )
+    }
+}

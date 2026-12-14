@@ -1,1 +1,57 @@
-# WOL-Android
+# WOL-Android — Wake on LAN para Android
+
+App Android nativa (Kotlin + Jetpack Compose, Material 3) para encender tu PC de escritorio desde el celular con **Wake on LAN**, con búsqueda automática de equipos en la red.
+
+| Inicio (oscuro) | Inicio (claro) | Búsqueda en la red | Agregar equipo |
+|---|---|---|---|
+| ![](screenshots/1_inicio_oscuro.png) | ![](screenshots/2_inicio_claro.png) | ![](screenshots/4_busqueda.png) | ![](screenshots/5_editor.png) |
+
+## Funciones
+
+- **Encender con un toque:** envía el *magic packet* por UDP (puerto 9) a la dirección de broadcast de tu Wi-Fi o a un destino remoto (IP pública/DDNS).
+- **Estado en vivo:** si cargás la IP y un puerto TCP abierto de la PC (3389, 445, 22…), muestra si está encendida y sigue el arranque durante ~2 minutos.
+- **Búsqueda en la red:** detecta las PCs encendidas y obtiene **nombre y MAC** por NetBIOS (como `nbtstat -A`), porque desde Android 10 las apps no pueden leer la tabla ARP. También prueba puertos comunes para dejar configurado el chequeo de estado.
+- Modo oscuro (OLED) y claro, pull-to-refresh, deshacer al eliminar, vibración al confirmar.
+
+## Instalación
+
+Descargá el APK desde [Releases](../../releases) e instalalo (permití "instalar apps de origen desconocido"). Requiere Android 8.0+.
+
+## Preparar la PC
+
+1. **BIOS/UEFI:** activá *Wake on LAN* / *Power On by PCI-E* y desactivá *ErP / Deep Sleep*.
+2. **Windows → Administrador de dispositivos → placa de red:**
+   - *Opciones avanzadas*: "Wake on Magic Packet" = Habilitado.
+   - *Administración de energía*: "Permitir que este dispositivo reactive el equipo".
+3. **Desactivá el Inicio rápido** (Opciones de energía).
+4. Conectá la PC **por cable** (WoL por Wi-Fi casi nunca funciona).
+5. Para que la búsqueda obtenga la MAC: *NetBIOS sobre TCP/IP* habilitado (IPv4 → Opciones avanzadas → WINS). Si no, la MAC sale con `ipconfig /all` → "Dirección física".
+
+> La búsqueda solo encuentra equipos **encendidos**. Agregala una vez y después la podés prender aunque esté apagada.
+
+### Desde fuera de casa
+
+En *Opciones avanzadas* poné tu IP pública/DDNS y redirigí en el router un puerto UDP al broadcast de la LAN (no todos los routers lo permiten). Alternativa más confiable: una VPN (Tailscale/WireGuard) hacia un equipo siempre encendido de tu red.
+
+## Compilar
+
+```bash
+./gradlew assembleRelease          # APK en app/build/outputs/apk/release/
+./gradlew testDebugUnitTest        # tests + capturas (Roborazzi) en screenshots/
+```
+
+Requiere JDK 17+ y Android SDK 35.
+
+## Estructura
+
+| Archivo | Qué hace |
+|---|---|
+| `WakeOnLan.kt` | Arma y envía el magic packet, calcula el broadcast, chequea estado por TCP |
+| `Discovery.kt` | Escaneo de la subred: consultas NetBIOS NBSTAT + sondeo de puertos |
+| `HomeScreen.kt` | Lista de equipos, botón de encendido, indicador de estado |
+| `EditorSheet.kt` / `DiscoverySheet.kt` | Paneles para agregar/editar y buscar equipos |
+| `ui/Theme.kt` | Sistema de diseño: colores, tipografía, formas |
+
+## Licencias
+
+La tipografía Plus Jakarta Sans se distribuye bajo SIL Open Font License 1.1 (`FONT-LICENSE-OFL.txt`).
