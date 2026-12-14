@@ -65,6 +65,7 @@ fun WolScreen(
     update: UpdateUi? = null,
     onUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
+    onCentral: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -77,6 +78,11 @@ fun WolScreen(
             LargeTopAppBar(
                 title = { Text("Mis equipos", modifier = Modifier.semantics { heading() }) },
                 actions = {
+                    if (onCentral != null) {
+                        IconButton(onClick = onCentral) {
+                            Icon(Icons.Rounded.Hub, contentDescription = "Administrar la Central")
+                        }
+                    }
                     IconButton(onClick = onScan) {
                         Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Vincular con Monitor del sistema")
                     }

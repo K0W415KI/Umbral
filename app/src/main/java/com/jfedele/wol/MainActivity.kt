@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -69,6 +70,7 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
     val snackbar = remember { SnackbarHostState() }
     var pcs by remember { mutableStateOf(repo.load()) }
     var central by remember { mutableStateOf(repo.loadCentral()) }
+    var adminCentral by rememberSaveable { mutableStateOf(false) }
     val ui = remember { mutableStateMapOf<String, PcUi>() }
     val jobs = remember { mutableMapOf<String, Job>() }
     var editor by remember { mutableStateOf<EditorTarget?>(null) }
@@ -307,6 +309,18 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
             }
     }
 
+    // Módulo nativo para administrar la Central (con usuario y contraseña, aparte del vínculo).
+    val linkCentral = central
+    if (adminCentral && linkCentral != null) {
+        CentralAdminScreen(
+            link = linkCentral,
+            repo = repo,
+            onLinkChanged = { central = it; repo.saveCentral(it) },
+            onClose = { adminCentral = false; scope.launch { refreshAll() } },
+        )
+        return
+    }
+
     WolScreen(
         pcs = pcs,
         states = ui,
@@ -324,6 +338,7 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
             scope.launch { check(pc, quiet = true) }
         },
         viaCentral = central != null,
+        onCentral = if (central != null) ({ adminCentral = true }) else null,
         update = update,
         onUpdate = ::startUpdate,
         onDismissUpdate = { update = null },

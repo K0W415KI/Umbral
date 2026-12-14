@@ -70,4 +70,18 @@ class PcRepository(context: Context) {
     fun saveCentral(link: CentralLink?) {
         prefs.edit().apply { if (link == null) remove("central") else putString("central", link.toJson().toString()) }.apply()
     }
+
+    /** Sesión de administración de la Central guardada con «Recordar en este celular» (null si venció o no hay). */
+    fun loadCentralSession(): String? {
+        val vence = prefs.getLong("centralSesionVence", 0L)
+        if (vence <= System.currentTimeMillis()) return null
+        return prefs.getString("centralSesion", null)
+    }
+
+    fun saveCentralSession(token: String?, vence: Long = 0L) {
+        prefs.edit().apply {
+            if (token == null) { remove("centralSesion"); remove("centralSesionVence") }
+            else { putString("centralSesion", token); putLong("centralSesionVence", vence) }
+        }.apply()
+    }
 }

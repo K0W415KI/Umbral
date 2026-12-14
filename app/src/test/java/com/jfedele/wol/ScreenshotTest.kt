@@ -56,6 +56,32 @@ class ScreenshotTest {
     @Test fun homeDark() = shot("1_inicio_oscuro", true) { home(pcs) }
     @Test fun homeLight() = shot("2_inicio_claro", false) { home(pcs) }
     @Test fun emptyDark() = shot("3_vacio", true) { home(emptyList()) }
+    @Test fun centralLoginDark() = shot("9_central_entrar", true) {
+        CentralAdminContent(AdminUi(sesion = false))
+    }
+
+    @Test fun centralAdminDark() = shot("10_central_admin", true) {
+        val now = System.currentTimeMillis()
+        CentralAdminContent(
+            AdminUi(
+                sesion = true, usuario = "jonatan",
+                info = AdminInfo(
+                    "SM-A055M", "14", "1.0", 47812, listOf("100.82.129.79", "192.168.0.81"), now - 3_600_000,
+                    AdminBateria(80, true, 31.5, "buena"),
+                    AdminSalud(true, true, true, -42, true, now - 7_200_000),
+                    listOf(
+                        AdminAcceso(now - 60_000, "100.90.246.2", true, "GET", "/api/v1/equipos/pc", false),
+                        AdminAcceso(now - 75_000, "100.90.246.2", true, "POST", "/api/v1/equipos/pc/encender", false),
+                    ),
+                ),
+                equipos = listOf(
+                    AdminEquipo("pc", "DESKTOP-65278U8", "94:DE:80:6B:62:9D", "192.168.0.4", 3389, true),
+                    AdminEquipo("nb", "Notebook", "A4:BB:6D:12:90:EE", "192.168.0.20", 3389, false),
+                ),
+            ),
+        )
+    }
+
     @Test fun updateDark() = shot("8_actualizacion", true) {
         WolScreen(
             pcs, states, true, false, SnackbarHostState(), {}, {}, {}, {}, {},
