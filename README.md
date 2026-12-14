@@ -6,11 +6,16 @@ App Android nativa (Kotlin + Jetpack Compose, Material 3) para encender tu PC de
 |---|---|---|---|
 | ![](screenshots/1_inicio_oscuro.png) | ![](screenshots/2_inicio_claro.png) | ![](screenshots/4_busqueda.png) | ![](screenshots/5_editor.png) |
 
+| Monitor del sistema (oscuro) | Monitor del sistema (claro) |
+|---|---|
+| ![](screenshots/6_monitor_oscuro.png) | ![](screenshots/7_monitor_claro.png) |
+
 ## Funciones
 
 - **Encender con un toque:** envía el *magic packet* por UDP (puerto 9) a la dirección de broadcast de tu Wi-Fi o a un destino remoto (IP pública/DDNS).
 - **Estado en vivo:** si cargás la IP y un puerto TCP abierto de la PC (3389, 445, 22…), muestra si está encendida y sigue el arranque durante ~2 minutos.
 - **Búsqueda en la red:** detecta las PCs encendidas y obtiene **nombre y MAC** por NetBIOS (como `nbtstat -A`), porque desde Android 10 las apps no pueden leer la tabla ARP. También prueba puertos comunes para dejar configurado el chequeo de estado.
+- **Ver cómo viene la PC** (con [Monitor del sistema](https://github.com/K0W415KI/monitor-sistema) 2.3.0 o posterior): CPU, RAM, temperatura e incidentes en la tarjeta; al tocarla, el detalle con la última hora, GPU, discos y lo que más consume. Se actualiza cada 15 s (cada 5 s con el detalle abierto). Sólo lectura.
 - Modo oscuro (OLED) y claro, pull-to-refresh, deshacer al eliminar, vibración al confirmar.
 
 ## Instalación
@@ -28,6 +33,14 @@ Descargá el APK desde [Releases](../../releases) e instalalo (permití "instala
 5. Para que la búsqueda obtenga la MAC: *NetBIOS sobre TCP/IP* habilitado (IPv4 → Opciones avanzadas → WINS). Si no, la MAC sale con `ipconfig /all` → "Dirección física".
 
 > La búsqueda solo encuentra equipos **encendidos**. Agregala una vez y después la podés prender aunque esté apagada.
+
+### Vincular con Monitor del sistema
+
+1. En la PC, en el Monitor: *Ajustes → Privacidad → Celular → Activar*. Windows pregunta si la app puede usar la red: permití **redes privadas**.
+2. En el celular, tocá el ícono de QR arriba a la derecha (o apuntá la cámara al código: abre la app sola) y escaneá el código.
+3. Si la PC ya estaba en la lista (misma MAC), queda vinculada; si no, se abre el formulario con nombre, MAC e IP ya cargados.
+
+El celular consulta `http://<ip>:47811/api/v1/estado` con la clave del código. Funciona en la misma red o por Tailscale. Si en la PC tocan *Cambiar clave*, la tarjeta lo avisa y hay que volver a escanear. Para desvincular: editar el equipo → *Desvincular*.
 
 ### Desde fuera de casa
 
@@ -49,6 +62,7 @@ Requiere JDK 17+ y Android SDK 35.
 | `WakeOnLan.kt` | Arma y envía el magic packet, calcula el broadcast, chequea estado por TCP |
 | `Discovery.kt` | Escaneo de la subred: consultas NetBIOS NBSTAT + sondeo de puertos |
 | `HomeScreen.kt` | Lista de equipos, botón de encendido, indicador de estado |
+| `Monitor.kt` / `MonitorSheet.kt` | Vínculo con Monitor del sistema (QR, API) y pantalla de detalle con el gráfico |
 | `EditorSheet.kt` / `DiscoverySheet.kt` | Paneles para agregar/editar y buscar equipos |
 | `ui/Theme.kt` | Sistema de diseño: colores, tipografía, formas |
 

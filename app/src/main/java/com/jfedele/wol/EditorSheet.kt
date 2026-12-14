@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +59,7 @@ fun PcEditorContent(
     var port by rememberSaveable { mutableStateOf(initial.port.toString()) }
     var advanced by rememberSaveable { mutableStateOf(initial.host.isNotBlank() || initial.port != 9) }
     var attempted by rememberSaveable { mutableStateOf(false) }
+    var linked by rememberSaveable { mutableStateOf(initial.monitor != null) }
 
     val nameErr = name.isBlank()
     val macErr = !WakeOnLan.isValidMac(mac)
@@ -140,6 +142,25 @@ fun PcEditorContent(
             modifier = Modifier.fillMaxWidth().focusRequester(checkPortFocus),
         )
 
+        val link = initial.monitor
+        if (link != null && linked) {
+            Spacer(Modifier.height(8.dp))
+            SectionLabel("Monitor del sistema")
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Insights, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Vinculado", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        link.hosts.joinToString(" · ") + " · puerto ${link.port}",
+                        style = MaterialTheme.typography.bodySmall.merge(Tabular),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { linked = false }) { Text("Desvincular") }
+            }
+        }
+
         // Opciones avanzadas: divulgación progresiva
         val rotation by animateFloatAsState(if (advanced) 180f else 0f, label = "chevron")
         Surface(
@@ -207,6 +228,7 @@ fun PcEditorContent(
                                 name = name.trim(), mac = WakeOnLan.normalizeMac(mac),
                                 checkHost = checkHost, checkPort = checkPort.toInt(),
                                 host = host, port = port.toInt(),
+                                monitor = if (linked) initial.monitor else null,
                             )
                         )
                     }
