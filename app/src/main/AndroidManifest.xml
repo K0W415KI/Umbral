@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Para abrir el instalador con el APK de una versión nueva (Android pide confirmación igual). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- usesCleartextTraffic: la API del Monitor del sistema es HTTP dentro de la red local (con clave). -->
     <application
@@ -27,6 +29,15 @@
                 <data android:scheme="wolmon" android:host="vincular" />
             </intent-filter>
         </activity>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.archivos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/archivos" />
+        </provider>
         <!-- Baja el módulo del escáner de QR al instalar la app, en vez de la primera vez que se usa. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

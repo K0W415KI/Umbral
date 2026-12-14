@@ -1,0 +1,110 @@
+package com.jfedele.wol
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Versión publicada en GitHub Releases con su APK. */
+data class Release(val version: String, val apkUrl: String, val size: Long, val notes: String)
+
+/**
+ * Actualizaciones desde GitHub Releases: al abrir la app consulta el último release y, si es más nuevo,
+ * baja el APK y abre el instalador de Android (que pide confirmación). Android sólo lo acepta si está
+ * firmado con la misma clave que la versión instalada.
+ */
+object Updates {
+    private const val LATEST = "https://api.github.com/repos/K0W415KI/WOL-Android/releases/latest"
+    private const val TIMEOUT_MS = 8000
+
+    /** Lee la respuesta de `releases/latest`. Null si no es un release con APK. */
+    fun parseRelease(json: String): Release? {
+        val o = JSONObject(json)
+        if (o.optBoolean("draft") || o.optBoolean("prerelease")) return null
+        val version = o.optString("tag_name").trim().removePrefix("v").removePrefix("V")
+        if (version.isBlank()) return null
+        val assets = o.optJSONArray("assets") ?: return null
+        val apk = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+            .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) } ?: return null
+        val url = apk.optString("browser_download_url")
+        if (!url.startsWith("https://")) return null
+        return Release(version, url, apk.optLong("size"), o.optString("body").trim())
+    }
+
+    /** «1.10» > «1.9»; los números que faltan cuentan como 0 («1.1» == «1.1.0»). */
+    fun isNewer(remote: String, current: String): Boolean {
+        fun parts(v: String) = v.trim().removePrefix("v").split('.', '-', '+')
+            .map { p -> p.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+        val r = parts(remote)
+        val c = parts(current)
+        for (i in 0 until maxOf(r.size, c.size)) {
+            val d = r.getOrElse(i) { 0 } - c.getOrElse(i) { 0 }
+            if (d != 0) return d > 0
+        }
+        return false
+    }
+
+    fun currentVersion(ctx: Context): String =
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "0"
+
+    /** El último release si es más nuevo que el instalado. Nunca tira excepción (sin red devuelve null). */
+    suspend fun check(ctx: Context): Release? = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = URL(LATEST).openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = TIMEOUT_MS
+                conn.readTimeout = TIMEOUT_MS
+                conn.setRequestProperty("Accept", "application/vnd.github+json")
+                if (conn.responseCode != 200) return@runCatching null
+                val r = parseRelease(conn.inputStream.bufferedReader().use { it.readText() })
+                r?.takeIf { isNewer(it.version, currentVersion(ctx)) }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    /** Baja el APK a la caché de la app informando el avance (0..1). */
+    suspend fun download(ctx: Context, release: Release, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val dir = File(ctx.cacheDir, "actualizaciones").apply { deleteRecursively(); mkdirs() }
+        val out = File(dir, "WOL-Android-${release.version}.apk")
+        val conn = URL(release.apkUrl).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = 30_000
+            if (conn.responseCode != 200) error("el servidor respondió ${conn.responseCode}")
+            val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.size
+            conn.inputStream.use { input ->
+                out.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        done += n
+                        if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
+                    }
+                }
+            }
+            if (release.size > 0 && out.length() != release.size) error("la descarga quedó incompleta")
+            out
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Abre el instalador del sistema. Si falta el permiso de «apps de origen desconocido», Android lo pide. */
+    fun install(ctx: Context, apk: File) {
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.archivos", apk)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(intent)
+    }
+}

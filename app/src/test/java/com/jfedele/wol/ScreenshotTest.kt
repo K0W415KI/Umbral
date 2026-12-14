@@ -56,6 +56,12 @@ class ScreenshotTest {
     @Test fun homeDark() = shot("1_inicio_oscuro", true) { home(pcs) }
     @Test fun homeLight() = shot("2_inicio_claro", false) { home(pcs) }
     @Test fun emptyDark() = shot("3_vacio", true) { home(emptyList()) }
+    @Test fun updateDark() = shot("8_actualizacion", true) {
+        WolScreen(
+            pcs, states, true, false, SnackbarHostState(), {}, {}, {}, {}, {},
+            update = UpdateUi(Release("1.2", "https://example.com/wol.apk", 0, "")),
+        )
+    }
 
     @Test fun discoveryDark() = shot("4_busqueda", true) {
         DiscoveryContent(
