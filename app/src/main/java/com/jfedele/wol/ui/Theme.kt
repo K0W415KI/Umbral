@@ -86,6 +86,15 @@ private val LightStatus = StatusColors(
 
 val LocalStatusColors = staticCompositionLocalOf { DarkStatus }
 
+/** Series del gráfico del Monitor. Validadas (banda de luminosidad, daltonismo, contraste 3:1) contra cada fondo. */
+@Immutable
+data class ChartColors(val cpu: Color, val ram: Color)
+
+private val DarkChart = ChartColors(cpu = Color(0xFF3B82F6), ram = Color(0xFFEA580C))
+private val LightChart = ChartColors(cpu = Color(0xFF2563EB), ram = Color(0xFFC2410C))
+
+val LocalChartColors = staticCompositionLocalOf { DarkChart }
+
 private val base = Typography()
 private val AppTypography = Typography(
     displayLarge = base.displayLarge.copy(fontFamily = Jakarta),
@@ -115,7 +124,10 @@ private val AppShapes = Shapes(
 
 @Composable
 fun WolTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalStatusColors provides if (dark) DarkStatus else LightStatus) {
+    CompositionLocalProvider(
+        LocalStatusColors provides if (dark) DarkStatus else LightStatus,
+        LocalChartColors provides if (dark) DarkChart else LightChart,
+    ) {
         MaterialTheme(
             colorScheme = if (dark) DarkColors else LightColors,
             typography = AppTypography,

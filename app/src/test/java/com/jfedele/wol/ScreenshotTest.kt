@@ -25,13 +25,15 @@ class ScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
     private val pcs = listOf(
-        Pc("a", "PC Escritorio", "1C:69:7A:0B:2F:4D", checkHost = "192.168.1.50"),
+        Pc("a", "PC Escritorio", "1C:69:7A:0B:2F:4D", checkHost = "192.168.1.50", monitor = MonitorFixtures.link),
         Pc("b", "Notebook trabajo", "A4:BB:6D:12:90:EE", checkHost = "192.168.1.61"),
         Pc("c", "Servidor Plex", "00:11:32:AB:CD:01", checkHost = "192.168.1.10"),
         Pc("d", "PC del living", "70:85:C2:44:10:9F"),
+        Pc("e", "PC de la oficina", "70:85:C2:44:10:A0", checkHost = "192.168.1.70"),
     )
     private val states = mapOf(
-        "a" to PcUi(Phase.WAKING, System.currentTimeMillis() - 23_000),
+        "a" to PcUi(Phase.ONLINE, estado = MonitorFixtures.estado),
+        "e" to PcUi(Phase.WAKING, System.currentTimeMillis() - 23_000),
         "b" to PcUi(Phase.OFFLINE),
         "c" to PcUi(Phase.ONLINE),
         "d" to PcUi(Phase.SENT),
@@ -66,6 +68,14 @@ class ScreenshotTest {
             running = true, progress = 0.62f, error = null,
             onRetry = {}, onPick = {}, onManual = {},
         )
+    }
+
+    @Test fun monitorDark() = shot("6_monitor_oscuro", true) {
+        MonitorContent(pcs[0], states.getValue("a"), java.time.ZoneId.of("America/Argentina/Buenos_Aires"))
+    }
+
+    @Test fun monitorLight() = shot("7_monitor_claro", false) {
+        MonitorContent(pcs[0], states.getValue("a"), java.time.ZoneId.of("America/Argentina/Buenos_Aires"))
     }
 
     @Test fun editorDark() = shot("5_editor", true) {

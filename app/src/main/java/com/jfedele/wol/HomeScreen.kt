@@ -59,6 +59,8 @@ fun WolScreen(
     onEdit: (Pc) -> Unit,
     onAdd: () -> Unit,
     onAddManual: () -> Unit,
+    onScan: () -> Unit = {},
+    onOpen: (Pc) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -71,6 +73,9 @@ fun WolScreen(
             LargeTopAppBar(
                 title = { Text("Mis equipos", modifier = Modifier.semantics { heading() }) },
                 actions = {
+                    IconButton(onClick = onScan) {
+                        Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Vincular con Monitor del sistema")
+                    }
                     if (pcs.isNotEmpty()) {
                         IconButton(onClick = onRefresh, enabled = !refreshing) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar estado")
@@ -102,7 +107,7 @@ fun WolScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             if (pcs.isEmpty()) {
-                EmptyState(onWifi = onWifi, onSearch = onAdd, onManual = onAddManual)
+                EmptyState(onWifi = onWifi, onSearch = onAdd, onManual = onAddManual, onScan = onScan)
             } else {
                 LazyColumn(
                     state = listState,
@@ -125,6 +130,7 @@ fun WolScreen(
                             state = states[pc.id] ?: PcUi(),
                             onWake = { onWake(pc) },
                             onEdit = { onEdit(pc) },
+                            onOpen = { onOpen(pc) },
                             modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().animateItem(),
                         )
                     }
@@ -175,9 +181,22 @@ private fun NetworkBanner(modifier: Modifier) {
 }
 
 @Composable
-fun PcCard(pc: Pc, state: PcUi, onWake: () -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) {
+fun PcCard(
+    pc: Pc,
+    state: PcUi,
+    onWake: () -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit = {},
+) {
     val cs = MaterialTheme.colorScheme
-    Surface(modifier, shape = MaterialTheme.shapes.large, color = cs.surfaceContainer) {
+    Surface(
+        onClick = onOpen,
+        enabled = pc.monitor != null,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = cs.surfaceContainer,
+    ) {
         Row(
             Modifier.padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -201,7 +220,10 @@ fun PcCard(pc: Pc, state: PcUi, onWake: () -> Unit, onEdit: () -> Unit, modifier
                     modifier = Modifier.padding(start = 28.dp),
                 )
                 Spacer(Modifier.height(12.dp))
-                StatusPill(state, hasCheck = pc.checkHost.isNotBlank())
+                StatusPill(state, hasCheck = pc.checkHost.isNotBlank() || pc.monitor != null)
+                if (pc.monitor != null && state.phase == Phase.ONLINE) {
+                    MonitorSummary(state)
+                }
             }
             Spacer(Modifier.width(12.dp))
             PowerButton(state.phase, pc.name, onWake)
@@ -312,8 +334,60 @@ fun StatusPill(state: PcUi, hasCheck: Boolean) {
     }
 }
 
+/** Debajo del estado: CPU, RAM, temperatura e incidentes que manda el Monitor del sistema. */
 @Composable
-private fun EmptyState(onWifi: Boolean, onSearch: () -> Unit, onManual: () -> Unit) {
+private fun MonitorSummary(state: PcUi) {
+    val cs = MaterialTheme.colorScheme
+    val e = state.estado
+    Spacer(Modifier.height(10.dp))
+    when {
+        state.monitorIssue == MonitorIssue.KEY -> MonitorNote(Icons.Rounded.Key, "La clave cambió · volvé a escanear el código", cs.error)
+        e == null -> MonitorNote(Icons.Rounded.Insights, "El Monitor no responde", cs.onSurfaceVariant)
+        !e.hasReading -> MonitorNote(Icons.Rounded.Insights, "El Monitor está arrancando…", cs.onSurfaceVariant)
+        else -> {
+            val parts = buildList {
+                add("CPU ${formatPct(e.cpu)}")
+                add("RAM ${formatPct(e.ramPercent)}")
+                e.cpuTemp?.let { add(formatTemp(it)) }
+            }
+            Text(
+                parts.joinToString("  ·  "),
+                style = MaterialTheme.typography.labelLarge.merge(Tabular),
+                color = cs.onSurface,
+                modifier = Modifier.semantics { contentDescription = parts.joinToString(", ") },
+            )
+            val first = e.incidents.maxByOrNull { it.level }
+            if (first != null) {
+                Spacer(Modifier.height(6.dp))
+                val n = e.incidents.size
+                MonitorNote(
+                    Icons.Rounded.Warning,
+                    (if (n > 1) "$n incidentes · " else "") + first.title,
+                    levelColor(first.level),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonitorNote(icon: ImageVector, text: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(16.dp), tint = color)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun levelColor(level: Level): Color = when (level) {
+    Level.CRITICAL -> MaterialTheme.colorScheme.error
+    Level.WARNING -> LocalStatusColors.current.waking
+    Level.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Composable
+private fun EmptyState(onWifi: Boolean, onSearch: () -> Unit, onManual: () -> Unit, onScan: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp),
@@ -346,6 +420,11 @@ private fun EmptyState(onWifi: Boolean, onSearch: () -> Unit, onManual: () -> Un
         }
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onManual, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cargar a mano") }
+        TextButton(onClick = onScan, modifier = Modifier.heightIn(min = 48.dp)) {
+            Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Escanear código del Monitor")
+        }
         if (!onWifi) {
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
