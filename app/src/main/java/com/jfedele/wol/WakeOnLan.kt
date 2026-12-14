@@ -2,6 +2,7 @@ package com.jfedele.wol
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -42,10 +43,7 @@ object WakeOnLan {
      */
     fun currentBroadcast(context: Context): InetAddress? {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
-        val network = cm.activeNetwork ?: return null
-        val caps = cm.getNetworkCapabilities(network)
-        if (caps == null || !(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return null
+        val network = homeNetwork(cm) ?: return null
         val lp = cm.getLinkProperties(network) ?: return null
         val la = lp.linkAddresses.firstOrNull { it.address is Inet4Address } ?: return null
         val ip = la.address.address
@@ -54,6 +52,17 @@ object WakeOnLan {
         val mask = if (prefix == 0) 0 else -1 shl (32 - prefix)
         val bc = ipInt or mask.inv()
         return InetAddress.getByAddress(ByteArray(4) { i -> (bc shr (24 - i * 8)).toByte() })
+    }
+
+    /**
+     * El Wi-Fi (o Ethernet) de verdad. Con una VPN como Tailscale activa, la red activa es el túnel: el broadcast
+     * calculado sobre su dirección no llega a ninguna PC.
+     */
+    @Suppress("DEPRECATION")
+    private fun homeNetwork(cm: ConnectivityManager): Network? = cm.allNetworks.firstOrNull { n ->
+        val c = cm.getNetworkCapabilities(n) ?: return@firstOrNull false
+        !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
     }
 
     /** Envía el magic packet varias veces (UDP no garantiza entrega). Devuelve la dirección usada. */
@@ -67,6 +76,9 @@ object WakeOnLan {
             targets += InetAddress.getByName("255.255.255.255")
         }
         DatagramSocket().use { socket ->
+            // El broadcast sale por el Wi-Fi aunque haya una VPN; a un destino remoto se va por la ruta normal.
+            if (pc.host.isBlank()) context.getSystemService(ConnectivityManager::class.java)
+                ?.let { homeNetwork(it) }?.let { runCatching { it.bindSocket(socket) } }
             socket.broadcast = true
             repeat(3) {
                 targets.forEach { addr ->

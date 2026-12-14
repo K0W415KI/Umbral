@@ -61,6 +61,7 @@ fun WolScreen(
     onAddManual: () -> Unit,
     onScan: () -> Unit = {},
     onOpen: (Pc) -> Unit = {},
+    viaCentral: Boolean = false,
     update: UpdateUi? = null,
     onUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
@@ -128,9 +129,9 @@ fun WolScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         item(key = "summary") {
-                            Summary(pcs, states, onWifi, Modifier.widthIn(max = MaxContentWidth).fillMaxWidth())
+                            Summary(pcs, states, onWifi, viaCentral, Modifier.widthIn(max = MaxContentWidth).fillMaxWidth())
                         }
-                        if (!onWifi && pcs.any { it.host.isBlank() }) {
+                        if (!onWifi && pcs.any { it.host.isBlank() && it.centralId == null }) {
                             item(key = "banner") {
                                 NetworkBanner(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth())
                             }
@@ -193,7 +194,7 @@ private fun UpdateBanner(update: UpdateUi, onUpdate: () -> Unit, onDismiss: () -
 }
 
 @Composable
-private fun Summary(pcs: List<Pc>, states: Map<String, PcUi>, onWifi: Boolean, modifier: Modifier) {
+private fun Summary(pcs: List<Pc>, states: Map<String, PcUi>, onWifi: Boolean, viaCentral: Boolean, modifier: Modifier) {
     val online = pcs.count { states[it.id]?.phase == Phase.ONLINE }
     Row(modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -209,7 +210,11 @@ private fun Summary(pcs: List<Pc>, states: Map<String, PcUi>, onWifi: Boolean, m
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            if (onWifi) "En tu red Wi-Fi" else "Fuera de la red local",
+            when {
+                onWifi -> "En tu red Wi-Fi"
+                viaCentral -> "Afuera · vía Central"
+                else -> "Fuera de la red local"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -244,7 +249,7 @@ fun PcCard(
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onOpen,
-        enabled = pc.monitor != null,
+        enabled = pc.monitor != null || state.estado != null,
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
         color = cs.surfaceContainer,
@@ -272,8 +277,8 @@ fun PcCard(
                     modifier = Modifier.padding(start = 28.dp),
                 )
                 Spacer(Modifier.height(12.dp))
-                StatusPill(state, hasCheck = pc.checkHost.isNotBlank() || pc.monitor != null)
-                if (pc.monitor != null && state.phase == Phase.ONLINE) {
+                StatusPill(state, hasCheck = pc.checkHost.isNotBlank() || pc.monitor != null || pc.centralId != null)
+                if ((pc.monitor != null || state.estado != null || state.monitorIssue == MonitorIssue.KEY) && state.phase == Phase.ONLINE) {
                     MonitorSummary(state)
                 }
             }

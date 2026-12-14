@@ -44,7 +44,17 @@ Descargá el APK desde [Releases](../../releases) e instalalo (permití "instala
 
 El celular consulta `http://<ip>:47811/api/v1/estado` con la clave del código. Funciona en la misma red o por Tailscale. Si en la PC tocan *Cambiar clave*, la tarjeta lo avisa y hay que volver a escanear. Para desvincular: editar el equipo → *Desvincular*.
 
-### Desde fuera de casa
+### Desde fuera de casa: con la Central (recomendado)
+
+[Central](https://github.com/K0W415KI/Central-Android) es otra app para un **celular viejo que queda enchufado en casa**. Desde afuera, por Tailscale, le pedís que encienda la PC y te pase el estado del Monitor. Funciona aunque tu proveedor use CGNAT y sin abrir puertos.
+
+1. En el celular viejo: Tailscale + Central, con tus PC cargadas (escaneando el código del Monitor).
+2. En la Central: *Vincular un celular*. En Wake on LAN: ícono de QR y escaneá ese código.
+3. Las PC de la Central quedan asociadas (por MAC) o se agregan. En casa se sigue usando el camino directo; si no llega, la app le pregunta a la Central.
+
+Tu celular también necesita Tailscale para llegar a la Central desde afuera.
+
+### Desde fuera de casa: sin Central
 
 En *Opciones avanzadas* poné tu IP pública/DDNS y redirigí en el router un puerto UDP al broadcast de la LAN (no todos los routers lo permiten). Alternativa más confiable: una VPN (Tailscale/WireGuard) hacia un equipo siempre encendido de tu red.
 

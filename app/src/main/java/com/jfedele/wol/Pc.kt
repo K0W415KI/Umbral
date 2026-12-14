@@ -13,6 +13,7 @@ import java.util.UUID
  * @param checkHost  IP de la PC para verificar si está prendida (opcional).
  * @param checkPort  Puerto TCP que la PC tiene abierto cuando está prendida (3389 RDP, 445 SMB, 22 SSH...).
  * @param monitor    Vínculo con «Monitor del sistema» en esa PC, para ver su estado (opcional).
+ * @param centralId  Id de esta PC en la Central vinculada, para encenderla y verla desde afuera (opcional).
  */
 data class Pc(
     val id: String = UUID.randomUUID().toString(),
@@ -23,6 +24,7 @@ data class Pc(
     val checkHost: String = "",
     val checkPort: Int = 3389,
     val monitor: MonitorLink? = null,
+    val centralId: String? = null,
 )
 
 class PcRepository(context: Context) {
@@ -42,6 +44,7 @@ class PcRepository(context: Context) {
                 checkHost = o.optString("checkHost", ""),
                 checkPort = o.optInt("checkPort", 3389),
                 monitor = MonitorLink.fromJson(o.optJSONObject("monitor")),
+                centralId = o.optString("centralId", "").ifBlank { null },
             )
         }
     }
@@ -55,8 +58,16 @@ class PcRepository(context: Context) {
                     .put("host", it.host).put("port", it.port)
                     .put("checkHost", it.checkHost).put("checkPort", it.checkPort)
                     .apply { it.monitor?.let { m -> put("monitor", m.toJson()) } }
+                    .apply { it.centralId?.let { c -> put("centralId", c) } }
             )
         }
         prefs.edit().putString("pcs", arr.toString()).apply()
+    }
+
+    fun loadCentral(): CentralLink? =
+        prefs.getString("central", null)?.let { runCatching { CentralLink.fromJson(JSONObject(it)) }.getOrNull() }
+
+    fun saveCentral(link: CentralLink?) {
+        prefs.edit().apply { if (link == null) remove("central") else putString("central", link.toJson().toString()) }.apply()
     }
 }
