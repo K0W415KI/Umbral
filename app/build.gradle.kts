@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Clave de firma fija, fuera del repo: la ruta a un .properties (storeFile, storePassword, keyAlias, keyPassword)
+// sale de la propiedad wolFirma (~/.gradle/gradle.properties) o de la variable WOL_FIRMA. Sin ella, firma con debug.
+val firma: Properties? = ((findProperty("wolFirma") as String?) ?: System.getenv("WOL_FIRMA"))
+    ?.let { file(it) }
+    ?.takeIf { it.isFile }
+    ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
 android {
     namespace = "com.jfedele.wol"
@@ -16,12 +25,23 @@ android {
         versionName = "1.1"
     }
 
+    signingConfigs {
+        if (firma != null) {
+            create("fija") {
+                storeFile = file(firma.getProperty("storeFile"))
+                storePassword = firma.getProperty("storePassword")
+                keyAlias = firma.getProperty("keyAlias")
+                keyPassword = firma.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Firmado con la clave debug para poder instalarlo directo; cambiala si lo vas a distribuir.
-            signingConfig = signingConfigs.getByName("debug")
+            // Los releases publicados van con la clave fija: Android no instala una actualización firmada con otra.
+            signingConfig = signingConfigs.findByName("fija") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
