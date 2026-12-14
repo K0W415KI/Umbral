@@ -61,6 +61,9 @@ fun WolScreen(
     onAddManual: () -> Unit,
     onScan: () -> Unit = {},
     onOpen: (Pc) -> Unit = {},
+    update: UpdateUi? = null,
+    onUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -101,39 +104,88 @@ fun WolScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            if (pcs.isEmpty()) {
-                EmptyState(onWifi = onWifi, onSearch = onAdd, onManual = onAddManual, onScan = onScan)
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    item(key = "summary") {
-                        Summary(pcs, states, onWifi, Modifier.widthIn(max = MaxContentWidth).fillMaxWidth())
-                    }
-                    if (!onWifi && pcs.any { it.host.isBlank() }) {
-                        item(key = "banner") {
-                            NetworkBanner(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth())
+        Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (update != null) {
+                UpdateBanner(
+                    update, onUpdate, onDismissUpdate,
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+                        .widthIn(max = MaxContentWidth).fillMaxWidth(),
+                )
+            }
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) {
+                if (pcs.isEmpty()) {
+                    EmptyState(onWifi = onWifi, onSearch = onAdd, onManual = onAddManual, onScan = onScan)
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        item(key = "summary") {
+                            Summary(pcs, states, onWifi, Modifier.widthIn(max = MaxContentWidth).fillMaxWidth())
+                        }
+                        if (!onWifi && pcs.any { it.host.isBlank() }) {
+                            item(key = "banner") {
+                                NetworkBanner(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth())
+                            }
+                        }
+                        items(pcs, key = { it.id }) { pc ->
+                            PcCard(
+                                pc = pc,
+                                state = states[pc.id] ?: PcUi(),
+                                onWake = { onWake(pc) },
+                                onEdit = { onEdit(pc) },
+                                onOpen = { onOpen(pc) },
+                                modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().animateItem(),
+                            )
                         }
                     }
-                    items(pcs, key = { it.id }) { pc ->
-                        PcCard(
-                            pc = pc,
-                            state = states[pc.id] ?: PcUi(),
-                            onWake = { onWake(pc) },
-                            onEdit = { onEdit(pc) },
-                            onOpen = { onOpen(pc) },
-                            modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().animateItem(),
-                        )
-                    }
+                }
+            }
+        }
+    }
+}
+
+/** Versión nueva en GitHub. [progress] es null hasta que se toca «Actualizar». */
+data class UpdateUi(val release: Release, val progress: Float? = null)
+
+@Composable
+private fun UpdateBanner(update: UpdateUi, onUpdate: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Surface(modifier, shape = MaterialTheme.shapes.medium, color = cs.primaryContainer) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.SystemUpdate, null, tint = cs.onPrimaryContainer)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "Hay una versión nueva: ${update.release.version}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            val p = update.progress
+            if (p != null) {
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    progress = { p }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                )
+                Text(
+                    "Descargando… %d %%".format((p * 100).toInt()),
+                    style = MaterialTheme.typography.bodySmall.merge(Tabular),
+                    color = cs.onPrimaryContainer,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) { Text("Ahora no") }
+                    TextButton(onClick = onUpdate) { Text("Actualizar") }
                 }
             }
         }

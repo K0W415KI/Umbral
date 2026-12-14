@@ -75,6 +75,7 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
     var refreshing by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
     var onWifi by remember { mutableStateOf(WakeOnLan.currentBroadcast(ctx) != null) }
+    var update by remember { mutableStateOf<UpdateUi?>(null) }
 
     fun persist(list: List<Pc>) { pcs = list; repo.save(list) }
     fun toast(msg: String) = scope.launch { snackbar.showSnackbar(msg, withDismissAction = false) }
@@ -178,6 +179,29 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
         }
     }
 
+    // Una vez por apertura de la app: si en GitHub hay una versión más nueva, aparece el aviso arriba.
+    LaunchedEffect(Unit) {
+        Updates.check(ctx)?.let { update = UpdateUi(it) }
+    }
+
+    fun startUpdate() {
+        val u = update ?: return
+        if (u.progress != null) return
+        update = u.copy(progress = 0f)
+        scope.launch {
+            try {
+                val apk = Updates.download(ctx, u.release) { p -> update = update?.copy(progress = p) }
+                update = u
+                Updates.install(ctx, apk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                update = u
+                toast("No se pudo descargar la actualización: ${e.message ?: "error de red"}")
+            }
+        }
+    }
+
     fun handleLink(raw: String?) {
         if (raw.isNullOrBlank()) return
         val v = Monitor.parseVinculo(raw)
@@ -226,6 +250,9 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
             detail = pc.id
             scope.launch { check(pc, quiet = true) }
         },
+        update = update,
+        onUpdate = ::startUpdate,
+        onDismissUpdate = { update = null },
     )
 
     detail?.let { id ->

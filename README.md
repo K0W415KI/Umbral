@@ -22,6 +22,8 @@ App Android nativa (Kotlin + Jetpack Compose, Material 3) para encender tu PC de
 
 Descargá el APK desde [Releases](../../releases) e instalalo (permití "instalar apps de origen desconocido"). Requiere Android 8.0+.
 
+**Actualizaciones:** desde la 1.2, al abrir la app se fija si hay un release más nuevo en GitHub y muestra un aviso arriba. Con *Actualizar* baja el APK y abre el instalador de Android, que pide confirmación (la primera vez, también el permiso de instalar apps de esta fuente). Si venís de la 1.1 o anterior firmada con otra clave, desinstalala una vez antes de instalar la nueva.
+
 ## Preparar la PC
 
 1. **BIOS/UEFI:** activá *Wake on LAN* / *Power On by PCI-E* y desactivá *ErP / Deep Sleep*.
@@ -64,6 +66,7 @@ Requiere JDK 17+ y Android SDK 35.
 | `HomeScreen.kt` | Lista de equipos, botón de encendido, indicador de estado |
 | `Monitor.kt` / `MonitorSheet.kt` | Vínculo con Monitor del sistema (QR, API) y pantalla de detalle con el gráfico |
 | `EditorSheet.kt` / `DiscoverySheet.kt` | Paneles para agregar/editar y buscar equipos |
+| `Updates.kt` | Busca versiones nuevas en GitHub Releases, baja el APK y abre el instalador |
 | `ui/Theme.kt` | Sistema de diseño: colores, tipografía, formas |
 
 ## Licencias
