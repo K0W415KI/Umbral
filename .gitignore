@@ -5,3 +5,8 @@ local.properties
 *.iml
 *.apk
 .kotlin/
+
+# Firma: nunca en el repo
+*.jks
+*.keystore
+firma*.properties
