@@ -107,6 +107,23 @@ class ScreenshotTest {
         )
     }
 
+    @Test fun redDeCasaDark() = shot("13_red_de_casa", true) {
+        CentralAdminContent(
+            AdminUi(
+                sesion = true,
+                equipos = listOf(AdminEquipo("pc", "PC-ESCRITORIO", "02:1A:2B:3C:4D:5E", "192.168.0.50", 3389, true)),
+                router = AdminRouter(true, "https://192.168.0.1", "admin", true),
+                red = listOf(
+                    AdminEquipoRed("02:1A:2B:3C:4D:5E", "192.168.0.50", "PC-ESCRITORIO", true, "Ethernet"),
+                    AdminEquipoRed("3E:91:0A:22:7C:10", "192.168.0.60", "Galaxy-A05", true, "WiFi"),
+                    AdminEquipoRed("5A:12:B4:9E:01:77", "192.168.0.64", "moto-edge", true, "WiFi"),
+                    AdminEquipoRed("90:6A:94:00:00:01", "192.168.0.62", "9E0E58BPAZ27AC7", true, "WiFi"),
+                    AdminEquipoRed("AC:DE:48:00:11:22", "192.168.0.33", "Notebook", false, "WiFi"),
+                ),
+            ),
+        )
+    }
+
     @Test fun updateDark() = shot("8_actualizacion", true) {
         WolScreen(
             pcs, states, true, false, SnackbarHostState(), {}, {}, {}, {}, {},

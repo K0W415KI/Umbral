@@ -63,6 +63,12 @@ data class AdminUi(
     val dispositivos: List<AdminDispositivo>? = null,
     /** Cámaras encontradas en la red sin dar de alta (null si la Central no busca: anterior a la 1.4.0). */
     val busqueda: AdminBusqueda? = null,
+    /** Router de casa (null si la Central no lo soporta: anterior a la 1.6.0). */
+    val router: AdminRouter? = null,
+    /** Equipos que conoce el router (null mientras no se pidieron o si no respondió). */
+    val red: List<AdminEquipoRed>? = null,
+    /** Por qué no se pudo leer el router, si pasó. */
+    val errorRed: String? = null,
 )
 
 /**
@@ -107,6 +113,9 @@ fun CentralAdminScreen(
     var camaraAQuitar by remember { mutableStateOf<AdminCamara?>(null) }
     /** Cámara encontrada en la red que se está agregando (rellena IP y puerto ONVIF). */
     var camaraEncontrada by remember { mutableStateOf<AdminEncontrada?>(null) }
+    var configurandoRouter by remember { mutableStateOf(false) }
+    var errorRouter by remember { mutableStateOf<String?>(null) }
+    var olvidarRouter by remember { mutableStateOf(false) }
     var aRevocar by remember { mutableStateOf<AdminDispositivo?>(null) }
 
     BackHandler(onBack = onClose)
@@ -128,6 +137,15 @@ fun CentralAdminScreen(
         AdminResult.Unreachable -> { ui = ui.copy(sinConexion = true, cargando = false); aviso("La Central no responde. ¿Tenés Tailscale prendido?"); null }
     }
 
+    fun cargarRed() = scope.launch {
+        ui = when (val r = cliente.red()) {
+            is AdminResult.Ok -> ui.copy(red = r.value, errorRed = null)
+            is AdminResult.Error -> ui.copy(red = null, errorRed = r.detalle)
+            AdminResult.Unreachable -> ui.copy(errorRed = "La Central no responde")
+            AdminResult.SinSesion -> ui
+        }
+    }
+
     fun cargar() = scope.launch {
         ui = ui.copy(cargando = true)
         val info = resolver(cliente.info()) ?: return@launch
@@ -137,10 +155,12 @@ fun CentralAdminScreen(
         val cams = (cliente.camaras() as? AdminResult.Ok)?.value
         val disp = (cliente.dispositivos() as? AdminResult.Ok)?.value
         val busq = (cliente.encontradas() as? AdminResult.Ok)?.value
+        val rt = (cliente.router() as? AdminResult.Ok)?.value
         ui = ui.copy(
             sesion = true, info = info, equipos = equipos, usuario = usuario, actualizacion = act,
-            camaras = cams, dispositivos = disp, busqueda = busq, cargando = false, sinConexion = false,
+            camaras = cams, dispositivos = disp, busqueda = busq, router = rt, cargando = false, sinConexion = false,
         )
+        if (rt?.configurado == true) cargarRed()
     }
 
     /** Pide una búsqueda y mira cada 2 s hasta que termine (tarda unos 10 s). */
@@ -229,6 +249,9 @@ fun CentralAdminScreen(
         onQuitarCamara = { camaraAQuitar = it },
         onRevocar = { aRevocar = it },
         onBuscarCamaras = { buscarCamaras() },
+        onConfigurarRouter = { errorRouter = null; configurandoRouter = true },
+        onOlvidarRouter = { olvidarRouter = true },
+        onActualizarRed = { cargarRed() },
         onAgregarEncontrada = { errorCamara = null; camaraEncontrada = it; camaraNueva = true },
         onIgnorarEncontrada = { e ->
             scope.launch { resolver(cliente.ignorarCamara(e.id))?.let { aviso("No la voy a mostrar más"); cargar() } }
@@ -285,6 +308,39 @@ fun CentralAdminScreen(
                     }
                 }
             },
+        )
+    }
+
+    if (configurandoRouter) {
+        RouterDialog(
+            inicial = ui.router,
+            error = errorRouter,
+            onCancelar = { configurandoRouter = false },
+            onGuardar = { url, usuario, contrasena ->
+                errorRouter = null
+                scope.launch {
+                    when (val r = cliente.configurarRouter(url, usuario, contrasena)) {
+                        is AdminResult.Ok -> { configurandoRouter = false; aviso("Router conectado: la Central ya ve los equipos"); ui = ui.copy(router = r.value); cargarRed() }
+                        is AdminResult.Error -> errorRouter = r.detalle
+                        else -> resolver(r)
+                    }
+                }
+            },
+        )
+    }
+
+    if (olvidarRouter) {
+        AlertDialog(
+            onDismissRequest = { olvidarRouter = false },
+            title = { Text("¿Desconectar el router?") },
+            text = { Text("La Central borra el usuario y la contraseña del router y deja de avisar equipos nuevos.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    olvidarRouter = false
+                    scope.launch { resolver(cliente.olvidarRouter())?.let { ui = ui.copy(router = AdminRouter(false), red = null, errorRed = null) } }
+                }) { Text("Desconectar") }
+            },
+            dismissButton = { TextButton(onClick = { olvidarRouter = false }) { Text("Cancelar") } },
         )
     }
 
@@ -421,6 +477,9 @@ fun CentralAdminContent(
     onQuitarCamara: (AdminCamara) -> Unit = {},
     onRevocar: (AdminDispositivo) -> Unit = {},
     onBuscarCamaras: () -> Unit = {},
+    onConfigurarRouter: () -> Unit = {},
+    onOlvidarRouter: () -> Unit = {},
+    onActualizarRed: () -> Unit = {},
     onAgregarEncontrada: (AdminEncontrada) -> Unit = {},
     onIgnorarEncontrada: (AdminEncontrada) -> Unit = {},
     onSalir: () -> Unit = {},
@@ -508,6 +567,7 @@ fun CentralAdminContent(
                     items(cams, key = { "cam-" + it.id }) { c -> CamaraAdmin(c, { onEditarCamara(c) }, { onQuitarCamara(c) }) }
                     ui.busqueda?.let { b -> item(key = "encontradas") { Encontradas(b, onBuscarCamaras, onAgregarEncontrada, onIgnorarEncontrada) } }
                 }
+                ui.router?.let { r -> item(key = "red") { RedDeCasa(r, ui.red, ui.errorRed, onConfigurarRouter, onOlvidarRouter, onActualizarRed) } }
                 ui.info?.let { info ->
                     item(key = "celular") { EsteCelular(info) }
                     ui.actualizacion?.let { a ->
@@ -825,6 +885,116 @@ private fun CamaraAdmin(c: AdminCamara, onEditar: () -> Unit, onQuitar: () -> Un
             IconButton(onClick = onQuitar) { Icon(Icons.Rounded.DeleteOutline, "Quitar ${c.nombre}", tint = cs.onSurfaceVariant) }
         }
     }
+}
+
+/** Router de casa, sólo lectura: qué equipos están conectados. */
+@Composable
+private fun RedDeCasa(
+    r: AdminRouter,
+    red: List<AdminEquipoRed>?,
+    error: String?,
+    onConfigurar: () -> Unit,
+    onOlvidar: () -> Unit,
+    onActualizar: () -> Unit,
+) = Tarjeta("Red de casa") {
+    val cs = MaterialTheme.colorScheme
+    var todos by remember { mutableStateOf(false) }
+    if (!r.configurado) {
+        Text(
+            "Conectá el router para ver qué equipos están en el Wi-Fi y recibir un aviso cuando aparezca uno nuevo. " +
+                "La Central sólo lee: no puede cambiar nada del router.",
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+        )
+        FilledTonalButton(onClick = onConfigurar, modifier = Modifier.heightIn(min = 48.dp)) { Text("Conectar el router") }
+        return@Tarjeta
+    }
+    when {
+        error != null -> Nota(Icons.Rounded.ErrorOutline, error, grave = true)
+        red == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        else -> {
+            val activos = red.filter { it.activo }
+            Text(
+                "${activos.size} conectados ahora · ${red.size} conocidos por el router",
+                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+            )
+            (if (todos) red else activos).forEach { e ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (e.interfaz.contains("wifi", ignoreCase = true) || e.interfaz.contains("802", ignoreCase = true)) Icons.Rounded.Wifi else Icons.Rounded.SettingsEthernet,
+                        contentDescription = if (e.interfaz.isBlank()) null else e.interfaz,
+                        tint = if (e.activo) cs.primary else cs.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.nombre, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOf(e.ip, e.mac).filter { it.isNotBlank() }.joinToString(" · ") + if (e.activo) "" else " · desconectado",
+                            style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (red.size > activos.size) {
+                TextButton(onClick = { todos = !todos }) { Text(if (todos) "Ver sólo los conectados" else "Ver también los desconectados") }
+            }
+        }
+    }
+    Text("${r.usuario} en ${r.url}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onActualizar) { Text("Actualizar") }
+        TextButton(onClick = onConfigurar) { Text("Cambiar") }
+        TextButton(onClick = onOlvidar) { Text("Desconectar") }
+    }
+}
+
+@Composable
+private fun RouterDialog(
+    inicial: AdminRouter?,
+    error: String?,
+    onCancelar: () -> Unit,
+    onGuardar: (url: String, usuario: String, contrasena: String) -> Unit,
+) {
+    val yaEsta = inicial?.configurado == true
+    var url by remember { mutableStateOf(if (yaEsta) inicial!!.url.removePrefix("https://") else "192.168.0.1") }
+    var usuario by remember { mutableStateOf(if (yaEsta) inicial!!.usuario else "admin") }
+    var contrasena by remember { mutableStateOf("") }
+    var probando by remember { mutableStateOf(false) }
+    LaunchedEffect(error) { probando = false }
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("Router de casa") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Los datos con los que entrás a la página del router. Quedan guardados sólo en la Central y nunca vuelven a los celulares.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    url, { url = it.trim() }, label = { Text("Dirección") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                OutlinedTextField(
+                    usuario, { usuario = it.take(64) }, label = { Text("Usuario") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
+                )
+                OutlinedTextField(
+                    contrasena, { contrasena = it.take(128) }, label = { Text("Contraseña") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = { if (yaEsta && inicial!!.tieneContrasena) Text("Vacía = no cambiarla") },
+                )
+                if (probando) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !probando && url.isNotBlank() && usuario.isNotBlank() && (contrasena.isNotEmpty() || (yaEsta && inicial!!.tieneContrasena)),
+                onClick = { probando = true; onGuardar(url, usuario.trim(), contrasena) },
+            ) { Text("Probar y guardar") }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
 }
 
 /** Cámaras que la Central encontró sola en la red: se agregan con su usuario y contraseña, o se ignoran. */

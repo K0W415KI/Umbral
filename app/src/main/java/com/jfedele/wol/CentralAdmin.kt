@@ -52,6 +52,12 @@ data class AdminEncontrada(
 /** Estado de la búsqueda de cámaras en la red. */
 data class AdminBusqueda(val buscando: Boolean, val ultimaBusqueda: Long?, val camaras: List<AdminEncontrada>)
 
+/** Router de casa configurado en la Central (sólo lectura, Central 1.6.0+). */
+data class AdminRouter(val configurado: Boolean, val url: String = "", val usuario: String = "", val tieneContrasena: Boolean = false)
+
+/** Un equipo que conoce el router. */
+data class AdminEquipoRed(val mac: String, val ip: String, val nombre: String, val activo: Boolean, val interfaz: String)
+
 /** Un celular o app vinculado solo a la Central (Central 1.3.0+). */
 data class AdminDispositivo(val id: String, val nombre: String, val app: String, val creado: Long, val ultimo: Long)
 
@@ -186,6 +192,23 @@ class CentralAdmin(
         else -> r.map { parseBusqueda(it.texto()) }
     }
 
+    /** Null dentro del Ok si la Central no tiene router (anterior a la 1.6.0). */
+    suspend fun router(): AdminResult<AdminRouter?> = when (val r = pedir("GET", "/api/v1/admin/router")) {
+        is AdminResult.Error -> if (r.codigo == 404) AdminResult.Ok(null) else r
+        else -> r.map { parseRouter(it.texto()) }
+    }
+
+    /** Prueba entrar al router y, si anda, la Central lo guarda. [contrasena] vacía = conservar la que tiene. */
+    suspend fun configurarRouter(url: String, usuario: String, contrasena: String): AdminResult<AdminRouter> {
+        val o = JSONObject().put("url", url).put("usuario", usuario)
+        if (contrasena.isNotEmpty()) o.put("contrasena", contrasena)
+        return pedir("PUT", "/api/v1/admin/router", o).map { parseRouter(it.texto()) }
+    }
+
+    suspend fun olvidarRouter(): AdminResult<Unit> = pedir("DELETE", "/api/v1/admin/router").map { }
+
+    suspend fun red(): AdminResult<List<AdminEquipoRed>> = pedir("GET", "/api/v1/admin/red").map { parseRed(it.texto()) }
+
     suspend fun buscarCamaras(): AdminResult<Unit> = pedir("POST", "/api/v1/admin/camaras/buscar").map { }
 
     suspend fun ignorarCamara(id: String): AdminResult<Unit> = pedir("POST", "/api/v1/admin/camaras/encontradas/$id/ignorar").map { }
@@ -269,6 +292,18 @@ class CentralAdmin(
                     it.optInt("puertoOnvif", 80), it.optString("usuario"), it.optBoolean("tieneContrasena"),
                     TipoCamara.de(it.optString("tipo")) ?: TipoCamara.THINGINO,
                 )
+            }
+        }
+
+        fun parseRouter(json: String): AdminRouter {
+            val o = JSONObject(json)
+            return AdminRouter(o.optBoolean("configurado"), o.optString("url"), o.optString("usuario"), o.optBoolean("tieneContrasena"))
+        }
+
+        fun parseRed(json: String): List<AdminEquipoRed> {
+            val a = JSONObject(json).optJSONArray("equipos")
+            return (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.map {
+                AdminEquipoRed(it.optString("mac"), it.optString("ip"), it.optString("nombre"), it.optBoolean("activo"), it.optString("interfaz"))
             }
         }
 

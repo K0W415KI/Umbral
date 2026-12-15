@@ -163,4 +163,14 @@ class CentralAdminTest {
         assertNull(b.camaras[1].tipo)
         assertEquals("admin", TipoCamara.DAHUA.usuario)
     }
+
+    @Test fun leeElRouterYSusEquipos() {
+        val r = CentralAdmin.parseRouter("""{"configurado":true,"url":"https://192.0.2.1","usuario":"admin","tieneContrasena":true}""")
+        assertTrue(r.configurado && r.tieneContrasena)
+        assertFalse(CentralAdmin.parseRouter("""{"configurado":false}""").configurado)
+        val red = CentralAdmin.parseRed("""{"equipos":[{"mac":"AA","ip":"192.0.2.20","nombre":"notebook","activo":true,"interfaz":"WiFi"}]}""")
+        assertEquals("notebook", red.single().nombre)
+        assertTrue(red.single().activo)
+        assertFalse(red.toString().contains("contrasena"))
+    }
 }
