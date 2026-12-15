@@ -117,7 +117,10 @@ object BuscarCentral {
             .sortedBy { if (esTailscale(it)) 0 else 1 }
         val clave = o.getString("clave")
         if (hosts.isEmpty() || clave.length < 16) return null
-        CentralLink(c.optString("nombre", "Central"), hosts, c.optInt("puerto", Central.DEFAULT_PORT), clave)
+        CentralLink(
+            c.optString("nombre", "Central"), hosts, c.optInt("puerto", Central.DEFAULT_PORT), clave,
+            c.optInt("pasarela", Central.DEFAULT_PASARELA),
+        )
     }.getOrNull()
 
     /** Busca y se vincula. Null si no hay anuncio en este Wi-Fi. */

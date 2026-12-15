@@ -72,13 +72,15 @@ fun CentralAdminScreen(
     repo: PcRepository,
     onLinkChanged: (CentralLink) -> Unit,
     onClose: () -> Unit,
+    /** Clave de este celular si es administrador de la casa: entra sin usuario ni contraseña. */
+    claveMiembro: String? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var actual by remember { mutableStateOf(link) }
     val cliente = remember {
-        CentralAdmin({ actual }, repo.loadCentralSession()) { host ->
+        CentralAdmin({ actual }, repo.loadCentralSession() ?: claveMiembro) { host ->
             if (host != actual.hosts.first()) {
                 actual = actual.copy(hosts = listOf(host) + (actual.hosts - host))
                 onLinkChanged(actual)

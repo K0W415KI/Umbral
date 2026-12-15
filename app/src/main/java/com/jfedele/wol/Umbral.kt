@@ -1,0 +1,152 @@
+package com.jfedele.wol
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.jfedele.camaras.AccesoCentral
+import com.jfedele.camaras.CamarasJson
+import com.jfedele.camaras.CamarasPantalla
+import com.jfedele.camaras.FuenteCamaras
+import com.jfedele.camaras.ResultadoCamaras
+
+/**
+ * Lo que comparten las pestañas mientras la app está abierta: el vínculo con la Central (uno solo para todo),
+ * si este celular administra la casa y lo que se hace una sola vez por apertura.
+ */
+class EstadoUmbral(central: CentralLink?) {
+    val central = mutableStateOf(central)
+    val administrar = mutableStateOf(false)
+    val update = mutableStateOf<UpdateUi?>(null)
+    var soyAdmin by mutableStateOf(false)
+    var revisoActualizacion = false
+    var buscoCentral = false
+}
+
+enum class Pestana(val titulo: String, val icono: ImageVector, val iconoElegido: ImageVector) {
+    EQUIPOS("Equipos", Icons.Outlined.Computer, Icons.Filled.Computer),
+    CAMARAS("Cámaras", Icons.Outlined.Videocam, Icons.Filled.Videocam),
+    CASA("Casa", Icons.Outlined.Home, Icons.Filled.Home),
+}
+
+/** Las cámaras salen de la Central con la clave de miembro de este celular. */
+class FuenteCentral(private val link: CentralLink) : FuenteCamaras {
+    override val acceso = AccesoCentral(
+        hosts = link.hosts.sortedBy { if (BuscarCentral.esTailscale(it)) 0 else 1 },
+        puerto = link.port,
+        pasarela = link.pasarela,
+        clave = link.key,
+    )
+
+    override suspend fun camaras(): ResultadoCamaras = when (val r = Central.camaras(link)) {
+        is CentralResult.Ok -> CamarasJson.leer(r.value)?.let { ResultadoCamaras.Lista(it) }
+            ?: ResultadoCamaras.Problema("Este celular todavía no es miembro de la casa: abrí la app en el Wi-Fi de casa con Tailscale.")
+        CentralResult.Unreachable -> ResultadoCamaras.Problema("La Central no responde")
+        CentralResult.Unauthorized -> ResultadoCamaras.Problema("La Central ya no reconoce este celular")
+        is CentralResult.Rejected -> ResultadoCamaras.Problema(r.detail.ifBlank { "La Central no deja ver las cámaras" })
+    }
+}
+
+private object SinCentral : FuenteCamaras {
+    override val acceso: AccesoCentral? = null
+    override suspend fun camaras() =
+        ResultadoCamaras.Problema("Las cámaras se dan de alta en la Central. Cuando este celular se vincule con ella, aparecen acá.")
+}
+
+/** La app: equipos, cámaras y la casa, con un solo vínculo a la Central. */
+@Composable
+fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val estado = remember { EstadoUmbral(repo.loadCentral()) }
+    var pestana by rememberSaveable { mutableStateOf(Pestana.EQUIPOS) }
+    val central by estado.central
+
+    // Un QR de la Central o del Monitor siempre se atiende en Equipos.
+    LaunchedEffect(incomingLink) { if (incomingLink != null) pestana = Pestana.EQUIPOS }
+
+    // Al volver a la app: si está en un Wi-Fi (para probar primero la red de casa) y quién es en el grupo.
+    // Si el vínculo es con la clave del QR (no es de un miembro), pide su propia clave por Tailscale.
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(central?.key, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            Central.enWifi = WakeOnLan.currentBroadcast(ctx) != null
+            val link = central ?: return@repeatOnLifecycle
+            when (val r = Central.grupo(link)) {
+                is CentralResult.Ok -> estado.soyAdmin = r.value.administro && r.value.yo != null
+                is CentralResult.Rejected -> if (r.code == 403) hacerseMiembro(link)?.let { nuevo ->
+                    estado.central.value = nuevo
+                    repo.saveCentral(nuevo)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    if (estado.administrar.value && central != null) {
+        // La administración ocupa toda la pantalla (tiene su propia barra y vuelve con «atrás»).
+        WolApp(repo, estado, incomingLink, onLinkHandled)
+        return
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            NavigationBar {
+                Pestana.entries.forEach { p ->
+                    NavigationBarItem(
+                        selected = pestana == p,
+                        onClick = { pestana = p },
+                        icon = { Icon(if (pestana == p) p.iconoElegido else p.icono, contentDescription = null) },
+                        label = { Text(p.titulo) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        val m = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+        when (pestana) {
+            Pestana.EQUIPOS -> WolApp(repo, estado, incomingLink, onLinkHandled, modifier = m)
+            Pestana.CAMARAS -> {
+                val fuente = remember(central) { central?.let { FuenteCentral(it) } ?: SinCentral }
+                CamarasPantalla(fuente, modifier = m)
+            }
+            Pestana.CASA -> CasaPantalla(central, onAdministrar = { estado.administrar.value = true }, modifier = m)
+        }
+    }
+}
+
+/**
+ * Pasa de la clave del QR (compartida, no es de nadie) a una clave propia de miembro, pidiéndola por Tailscale.
+ * Null si no se pudo (Tailscale apagado, Central vieja): se sigue con la clave de antes.
+ */
+private suspend fun hacerseMiembro(link: CentralLink): CentralLink? {
+    for (host in link.hosts.filter { BuscarCentral.esTailscale(it) }) {
+        val r = BuscarCentral.vincular(host, link.port)
+        if (r is ResultadoVinculo.Ok) {
+            val nuevo = r.link
+            return link.copy(key = nuevo.key, pasarela = nuevo.pasarela, hosts = (nuevo.hosts + link.hosts).distinct())
+        }
+        if (r == ResultadoVinculo.CentralVieja) return null
+    }
+    return null
+}

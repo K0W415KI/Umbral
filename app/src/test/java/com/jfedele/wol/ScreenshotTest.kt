@@ -53,6 +53,21 @@ class ScreenshotTest {
         list, states, wifi, false, SnackbarHostState(), {}, {}, {}, {}, {},
     )
 
+    private val ahora = 1_765_800_000_000L
+    private val grupo = Grupo(
+        yo = "m1", administro = true,
+        miembros = listOf(
+            Miembro("m1", "Juan", "motorola moto edge 60", admin = true, lugar = "casa", ultimo = ahora - 2 * 60_000),
+            Miembro("m2", "Ana", "samsung SM-S911B", admin = true, lugar = "afuera", ultimo = ahora - 12 * 60_000),
+            Miembro("m3", "Tomi", "motorola moto g54", admin = false, lugar = "casa", ultimo = ahora - 6 * 60_000),
+            Miembro("m4", "Abuela", "samsung SM-A155M", admin = false, lugar = "casa", ultimo = ahora - 5 * 3_600_000),
+        ),
+    )
+
+    @Test fun casaDark() = shot("11_casa", true) { CasaContent(CasaUi(grupo), hayCentral = true, ahora = ahora) }
+    @Test fun casaLight() = shot("12_casa_claro", false) {
+        CasaContent(CasaUi(grupo.copy(yo = "m3", administro = false)), hayCentral = true, ahora = ahora)
+    }
     @Test fun homeDark() = shot("1_inicio_oscuro", true) { home(pcs) }
     @Test fun homeLight() = shot("2_inicio_claro", false) { home(pcs) }
     @Test fun emptyDark() = shot("3_vacio", true) { home(emptyList()) }

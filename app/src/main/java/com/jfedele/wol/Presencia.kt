@@ -1,0 +1,38 @@
+package com.jfedele.wol
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
+
+/**
+ * Presencia en la casa: cada 15 minutos (lo mínimo que deja Android) el celular le avisa a la Central si está en casa
+ * o afuera, para que los demás miembros lo vean aunque nadie abra la app. Sólo un pedido chico; si no hay red, Android
+ * lo posterga solo.
+ */
+class Presencia(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val link = PcRepository(applicationContext).loadCentral() ?: return Result.success()
+        Central.enWifi = WakeOnLan.currentBroadcast(applicationContext) != null
+        Central.grupo(link)
+        return Result.success()
+    }
+
+    companion object {
+        private const val NOMBRE = "presencia"
+
+        fun programar(context: Context) {
+            val pedido = PeriodicWorkRequestBuilder<Presencia>(15, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NOMBRE, ExistingPeriodicWorkPolicy.KEEP, pedido)
+        }
+
+        fun cancelar(context: Context) = WorkManager.getInstance(context).cancelUniqueWork(NOMBRE)
+    }
+}
