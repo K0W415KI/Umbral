@@ -108,10 +108,14 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
         return
     }
 
+    // Con una cámara en pantalla completa la barra de pestañas se esconde (el módulo avisa al entrar y al salir).
+    var pantallaCompleta by remember { mutableStateOf(false) }
+    if (pestana != Pestana.CAMARAS) pantallaCompleta = false
+
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            NavigationBar {
+            if (!pantallaCompleta) NavigationBar {
                 Pestana.entries.forEach { p ->
                     NavigationBarItem(
                         selected = pestana == p,
@@ -128,7 +132,7 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
             Pestana.EQUIPOS -> WolApp(repo, estado, incomingLink, onLinkHandled, modifier = m)
             Pestana.CAMARAS -> {
                 val fuente = remember(central) { central?.let { FuenteCentral(it) } ?: SinCentral }
-                CamarasPantalla(fuente, modifier = m)
+                CamarasPantalla(fuente, modifier = m, onPantallaCompleta = { pantallaCompleta = it })
             }
             Pestana.CASA -> CasaPantalla(central, onAdministrar = { estado.administrar.value = true }, modifier = m)
         }
