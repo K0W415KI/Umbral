@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Home
@@ -132,7 +134,13 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
             Pestana.EQUIPOS -> WolApp(repo, estado, incomingLink, onLinkHandled, modifier = m)
             Pestana.CAMARAS -> {
                 val fuente = remember(central) { central?.let { FuenteCentral(it) } ?: SinCentral }
-                CamarasPantalla(fuente, modifier = m, onPantallaCompleta = { pantallaCompleta = it })
+                // El módulo no pone márgenes propios (su barra usa WindowInsets(0)): el de la barra de estado va acá.
+                // En pantalla completa Android esconde la barra y este margen queda en cero solo.
+                CamarasPantalla(
+                    fuente,
+                    modifier = m.windowInsetsPadding(WindowInsets.statusBars),
+                    onPantallaCompleta = { pantallaCompleta = it },
+                )
             }
             Pestana.CASA -> CasaPantalla(central, onAdministrar = { estado.administrar.value = true }, modifier = m)
         }
