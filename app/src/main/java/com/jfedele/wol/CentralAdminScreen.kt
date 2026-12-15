@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -522,10 +524,12 @@ private fun EntrarCentral(ui: AdminUi, error: String?, onEntrar: (String, String
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         )
         Row(
-            Modifier.fillMaxWidth().clickable { recordar = !recordar }.padding(vertical = 4.dp),
+            Modifier.fillMaxWidth()
+                .toggleable(value = recordar, role = Role.Checkbox, onValueChange = { recordar = it })
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(recordar, { recordar = it })
+            Checkbox(recordar, onCheckedChange = null)
             Text("Recordar en este celular (30 días)")
         }
         error?.let {
@@ -661,11 +665,14 @@ private fun Actualizaciones(
         Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
     Row(
-        Modifier.fillMaxWidth().clickable { onSola(!a.automatica) }.padding(vertical = 8.dp),
+        Modifier.fillMaxWidth()
+            .toggleable(value = a.automatica, role = Role.Switch, onValueChange = onSola)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Actualizar sola una vez por día (con Wi-Fi)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = a.automatica, onCheckedChange = onSola)
+        Switch(checked = a.automatica, onCheckedChange = null)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onBuscar, enabled = !a.enCurso) { Text("Buscar ahora") }

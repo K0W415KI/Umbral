@@ -3,6 +3,7 @@ package com.jfedele.wol
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -301,8 +304,13 @@ private fun CasaVacia(texto: String) {
     }
 }
 
-/** Ámbar de la luz de la casa (el del ícono): se usa para «en casa». */
-private val LuzDeCasa = Color(0xFFFFB04A)
+/**
+ * Ámbar de la luz de la casa (el del ícono): se usa para «en casa». En el tema claro va más oscuro para que el texto
+ * se lea (#FFB04A sobre blanco da 1,8:1; #B45309 da 5:1).
+ */
+@Composable
+private fun luzDeCasa(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFFFB04A) else Color(0xFFB45309)
 
 @Composable
 private fun TarjetaMiembro(
@@ -314,12 +322,16 @@ private fun TarjetaMiembro(
 ) {
     val d = donde(m, ahora)
     val cs = MaterialTheme.colorScheme
+    val LuzDeCasa = luzDeCasa()
     val estado = estadoMiembro(m, ahora)
     Card(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
         modifier = Modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) Modifier.clickable(onClickLabel = if (esYo) "Cambiar mi nombre" else "Editar", role = Role.Button, onClick = onClick)
+                else Modifier,
+            )
             .semantics(mergeDescendants = true) {
                 contentDescription = "${m.nombre}${if (esYo) ", vos" else ""}${if (m.admin) ", administra" else ""}. $estado"
             },
@@ -343,7 +355,7 @@ private fun TarjetaMiembro(
                         .background(
                             when (d) {
                                 Donde.CASA -> LuzDeCasa
-                                Donde.AFUERA -> cs.outline
+                                Donde.AFUERA -> cs.onSurfaceVariant
                                 Donde.NO_SE -> cs.surfaceContainer
                             },
                         )
@@ -417,7 +429,8 @@ private fun MiembroDialog(m: Miembro, onGuardar: (String, Boolean) -> Unit, onSa
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(nombre, { nombre = it.take(40) }, singleLine = true, label = { Text("Nombre") })
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { admin = !admin },
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = admin, role = Role.Switch, onValueChange = { admin = it }),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -427,7 +440,7 @@ private fun MiembroDialog(m: Miembro, onGuardar: (String, Boolean) -> Unit, onSa
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = admin, onCheckedChange = { admin = it })
+                    Switch(checked = admin, onCheckedChange = null)
                 }
                 TextButton(
                     onClick = { confirmarSacar = true },

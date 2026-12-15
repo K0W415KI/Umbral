@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +52,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** "Quitar animaciones" de Accesibilidad deja la escala de animación en 0: ahí no se anima nada decorativo. */
 @Composable
@@ -149,6 +153,7 @@ fun PadPtz(
 @Composable
 private fun Flecha(icono: ImageVector, nombre: String, tinta: Color, modifier: Modifier, onSoltar: () -> Unit, onApretar: () -> Unit) {
     val vista = LocalView.current
+    val alcance = rememberCoroutineScope()
     var apretada by remember { mutableStateOf(false) }
     val escala by animateFloatAsState(if (apretada) 0.88f else 1f, tween(120), label = "escala")
     val primario = MaterialTheme.colorScheme.primary
@@ -159,7 +164,16 @@ private fun Flecha(icono: ImageVector, nombre: String, tinta: Color, modifier: M
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .clip(CircleShape)
             .background(if (apretada) primario.copy(alpha = 0.28f) else Color.Transparent)
-            .semantics { contentDescription = "$nombre (mantener apretado)"; role = Role.Button }
+            // Con TalkBack no se puede «mantener apretado»: el doble toque mueve un tramo corto y frena.
+            .semantics {
+                contentDescription = "$nombre (mantener apretado)"
+                role = Role.Button
+                onClick(label = "$nombre un poco") {
+                    onApretar()
+                    alcance.launch { delay(400); onSoltar() }
+                    true
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     apretada = true
@@ -189,7 +203,11 @@ private fun BotonCentral(onInicio: () -> Unit, translucido: Boolean) {
             .graphicsLayer { scaleX = escala; scaleY = escala }
             .clip(CircleShape)
             .background(if (translucido) Color.White.copy(alpha = 0.16f) else esquema.primaryContainer)
-            .semantics { contentDescription = "Volver a la posición inicial"; role = Role.Button }
+            .semantics {
+                contentDescription = "Volver a la posición inicial"
+                role = Role.Button
+                onClick { onInicio(); true }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = { apretado = true; tryAwaitRelease(); apretado = false },
