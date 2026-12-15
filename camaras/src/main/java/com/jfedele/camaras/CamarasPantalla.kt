@@ -88,19 +88,22 @@ fun CamarasPantalla(
 
     val acceso = fuente.acceso
     val elegida = abierta?.let { id -> camaras.firstOrNull { it.id == id } }
-    when {
-        elegida != null -> key(elegida.id) {
-            PantallaCamara(elegida, acceso, prefs, onVolver = { abierta = null }, onPantallaCompleta = onPantallaCompleta)
+    // El modifier de la app (márgenes de sus barras y de la del sistema) vale para todas las vistas del módulo.
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+        when {
+            elegida != null -> key(elegida.id) {
+                PantallaCamara(elegida, acceso, prefs, onVolver = { abierta = null }, onPantallaCompleta = onPantallaCompleta)
+            }
+            camaras.isEmpty() && (cargando || problema != null) -> SinCamaras(Modifier, cargando, problema) { pedido++ }
+            else -> PantallaMosaico(
+                camaras = camaras,
+                central = acceso,
+                aviso = aviso,
+                actualizando = cargando,
+                onAbrir = { abierta = it.id },
+                onActualizar = { pedido++ },
+            )
         }
-        camaras.isEmpty() && (cargando || problema != null) -> SinCamaras(modifier, cargando, problema) { pedido++ }
-        else -> PantallaMosaico(
-            camaras = camaras,
-            central = acceso,
-            aviso = aviso,
-            actualizando = cargando,
-            onAbrir = { abierta = it.id },
-            onActualizar = { pedido++ },
-        )
     }
 }
 
