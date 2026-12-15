@@ -11,3 +11,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "WakeOnLan"
 include(":app")
+include(":camaras")
