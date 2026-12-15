@@ -11,15 +11,16 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 /**
- * Presencia en la casa: cada 15 minutos (lo mínimo que deja Android) el celular le avisa a la Central si está en casa
- * o afuera, para que los demás miembros lo vean aunque nadie abra la app. Sólo un pedido chico; si no hay red, Android
+ * Presencia y avisos: cada 15 minutos (lo mínimo que deja Android) el celular le avisa a la Central si está en casa
+ * o afuera, para que los demás miembros lo vean aunque nadie abra la app, y trae las novedades para notificarlas. Sólo un pedido chico; si no hay red, Android
  * lo posterga solo.
  */
 class Presencia(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val link = PcRepository(applicationContext).loadCentral() ?: return Result.success()
         Central.enWifi = WakeOnLan.currentBroadcast(applicationContext) != null
-        Central.grupo(link)
+        val yo = (Central.grupo(link) as? CentralResult.Ok)?.value?.yo
+        Avisos.revisar(applicationContext, link, yo)
         return Result.success()
     }
 

@@ -94,7 +94,10 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
             Central.enWifi = WakeOnLan.currentBroadcast(ctx) != null
             val link = central ?: return@repeatOnLifecycle
             when (val r = Central.grupo(link)) {
-                is CentralResult.Ok -> estado.soyAdmin = r.value.administro && r.value.yo != null
+                is CentralResult.Ok -> {
+                    estado.soyAdmin = r.value.administro && r.value.yo != null
+                    Avisos.revisar(ctx, link, r.value.yo)
+                }
                 is CentralResult.Rejected -> if (r.code == 403) hacerseMiembro(link)?.let { nuevo ->
                     estado.central.value = nuevo
                     repo.saveCentral(nuevo)
@@ -102,6 +105,19 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
                 else -> Unit
             }
         }
+    }
+
+    // Una vez, con la Central vinculada: pedir permiso para los avisos (Android 13+).
+    val pedirAvisos = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(central != null) {
+        if (central == null || Avisos.puedeNotificar(ctx) || android.os.Build.VERSION.SDK_INT < 33) return@LaunchedEffect
+        val prefs = ctx.getSharedPreferences("avisos", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("permisoPedido", false)) return@LaunchedEffect
+        prefs.edit().putBoolean("permisoPedido", true).apply()
+        Avisos.crearCanales(ctx)
+        pedirAvisos.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     if (estado.administrar.value && central != null) {

@@ -162,6 +162,10 @@ object Central {
     suspend fun sacarMiembro(link: CentralLink, id: String): CentralResult<Unit> =
         request(link, "DELETE", "/api/v1/grupo/$id") { }
 
+    /** Novedades posteriores a [desde] para los avisos: el último número que tiene la Central y la lista. */
+    suspend fun novedades(link: CentralLink, desde: Long): CentralResult<Pair<Long, List<NovedadCentral>>> =
+        request(link, "GET", "/api/v1/novedades/$desde") { Avisos.parse(it) }
+
     /** Las cámaras (con direcciones y credenciales, si la clave es de un miembro). El texto tal cual, para el módulo. */
     suspend fun camaras(link: CentralLink): CentralResult<String> =
         request(link, "GET", "/api/v1/camaras") { it }
