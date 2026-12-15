@@ -55,6 +55,10 @@ data class AdminUi(
     val equipos: List<AdminEquipo> = emptyList(),
     val usuario: String? = null,
     val sinConexion: Boolean = false,
+    val actualizacion: AdminActualizacion? = null,
+    /** Null si la Central no tiene cámaras / vínculo automático (versión anterior). */
+    val camaras: List<AdminCamara>? = null,
+    val dispositivos: List<AdminDispositivo>? = null,
 )
 
 /**
@@ -91,6 +95,11 @@ fun CentralAdminScreen(
     var cambiandoContrasena by remember { mutableStateOf(false) }
     var errorContrasena by remember { mutableStateOf<String?>(null) }
     var errorEntrar by remember { mutableStateOf<String?>(null) }
+    var camaraEditando by remember { mutableStateOf<AdminCamara?>(null) }
+    var camaraNueva by remember { mutableStateOf(false) }
+    var errorCamara by remember { mutableStateOf<String?>(null) }
+    var camaraAQuitar by remember { mutableStateOf<AdminCamara?>(null) }
+    var aRevocar by remember { mutableStateOf<AdminDispositivo?>(null) }
 
     BackHandler(onBack = onClose)
 
@@ -116,8 +125,16 @@ fun CentralAdminScreen(
         val info = resolver(cliente.info()) ?: return@launch
         val equipos = resolver(cliente.equipos()) ?: return@launch
         val usuario = resolver(cliente.usuario())
-        ui = ui.copy(sesion = true, info = info, equipos = equipos, usuario = usuario, cargando = false, sinConexion = false)
+        val act = (cliente.actualizacion() as? AdminResult.Ok)?.value
+        val cams = (cliente.camaras() as? AdminResult.Ok)?.value
+        val disp = (cliente.dispositivos() as? AdminResult.Ok)?.value
+        ui = ui.copy(
+            sesion = true, info = info, equipos = equipos, usuario = usuario, actualizacion = act,
+            camaras = cams, dispositivos = disp, cargando = false, sinConexion = false,
+        )
     }
+
+    fun conActualizacion(r: AdminResult<AdminActualizacion>) { resolver(r)?.let { ui = ui.copy(actualizacion = it) } }
 
     LaunchedEffect(Unit) {
         if (cliente.token != null) cargar()
@@ -173,6 +190,20 @@ fun CentralAdminScreen(
         },
         onCambiarClave = { confirmarClave = true },
         onCambiarContrasena = { errorContrasena = null; cambiandoContrasena = true },
+        onBuscarActualizacion = { scope.launch { conActualizacion(cliente.buscarActualizacion()) } },
+        onInstalarActualizacion = {
+            scope.launch {
+                conActualizacion(cliente.instalarActualizacion())
+                aviso("Actualizando: la Central se reinicia sola en un momento.")
+                kotlinx.coroutines.delay(30_000)
+                cargar()
+            }
+        },
+        onActualizarSola = { si -> scope.launch { conActualizacion(cliente.actualizarSola(si)) } },
+        onAgregarCamara = { errorCamara = null; camaraNueva = true },
+        onEditarCamara = { errorCamara = null; camaraEditando = it },
+        onQuitarCamara = { camaraAQuitar = it },
+        onRevocar = { aRevocar = it },
         onSalir = {
             scope.launch { cliente.salir(); sinSesion(null) }
         },
@@ -192,6 +223,54 @@ fun CentralAdminScreen(
                     }
                 }
             },
+        )
+    }
+
+    if (camaraNueva || camaraEditando != null) {
+        CamaraDialog(
+            inicial = camaraEditando,
+            error = errorCamara,
+            onCancelar = { camaraNueva = false; camaraEditando = null },
+            onGuardar = { nombre, host, usuario, contrasena, rtsp, onvif ->
+                val id = camaraEditando?.id ?: CentralAdmin.idCamara(nombre)
+                scope.launch {
+                    when (val r = cliente.guardarCamara(id, nombre, host, usuario, contrasena, rtsp, onvif)) {
+                        is AdminResult.Ok -> { camaraNueva = false; camaraEditando = null; aviso("$nombre quedó guardada"); cargar() }
+                        is AdminResult.Error -> errorCamara = r.detalle
+                        else -> resolver(r)
+                    }
+                }
+            },
+        )
+    }
+
+    camaraAQuitar?.let { c ->
+        AlertDialog(
+            onDismissRequest = { camaraAQuitar = null },
+            title = { Text("¿Quitar ${c.nombre}?") },
+            text = { Text("Los celulares dejan de verla.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    camaraAQuitar = null
+                    scope.launch { resolver(cliente.quitarCamara(c.id))?.let { aviso("Se quitó ${c.nombre}"); cargar() } }
+                }) { Text("Quitar") }
+            },
+            dismissButton = { TextButton(onClick = { camaraAQuitar = null }) { Text("Cancelar") } },
+        )
+    }
+
+    aRevocar?.let { d ->
+        AlertDialog(
+            onDismissRequest = { aRevocar = null },
+            title = { Text("¿Revocar ${d.nombre}?") },
+            text = { Text("${nombreApp(d.app)} en ese celular deja de llegar a la Central hasta que se vuelva a vincular.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    aRevocar = null
+                    scope.launch { resolver(cliente.revocar(d.id))?.let { aviso("Revocado"); cargar() } }
+                }) { Text("Revocar") }
+            },
+            dismissButton = { TextButton(onClick = { aRevocar = null }) { Text("Cancelar") } },
         )
     }
 
@@ -290,6 +369,13 @@ fun CentralAdminContent(
     onVerQr: () -> Unit = {},
     onCambiarClave: () -> Unit = {},
     onCambiarContrasena: () -> Unit = {},
+    onBuscarActualizacion: () -> Unit = {},
+    onInstalarActualizacion: () -> Unit = {},
+    onActualizarSola: (Boolean) -> Unit = {},
+    onAgregarCamara: () -> Unit = {},
+    onEditarCamara: (AdminCamara) -> Unit = {},
+    onQuitarCamara: (AdminCamara) -> Unit = {},
+    onRevocar: (AdminDispositivo) -> Unit = {},
     onSalir: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
@@ -357,9 +443,29 @@ fun CentralAdminContent(
                     )
                 }
                 items(ui.equipos, key = { it.id }) { e -> EquipoAdmin(e, { onEditar(e) }, { onQuitar(e) }) }
+                ui.camaras?.let { cams ->
+                    item(key = "t-camaras") {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Cámaras", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                            FilledTonalButton(onClick = onAgregarCamara) {
+                                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Agregar")
+                            }
+                        }
+                    }
+                    if (cams.isEmpty()) item {
+                        Text(
+                            "Se cargan una sola vez acá y la app Cámaras de cada celular vinculado las ve sola.",
+                            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                        )
+                    }
+                    items(cams, key = { "cam-" + it.id }) { c -> CamaraAdmin(c, { onEditarCamara(c) }, { onQuitarCamara(c) }) }
+                }
                 ui.info?.let { info ->
                     item(key = "celular") { EsteCelular(info) }
-                    item(key = "vinculos") { Vinculos(onVerQr, onCambiarClave) }
+                    ui.actualizacion?.let { a ->
+                        item(key = "actualizacion") { Actualizaciones(a, onBuscarActualizacion, onInstalarActualizacion, onActualizarSola) }
+                    }
+                    item(key = "vinculos") { Vinculos(ui.dispositivos, onRevocar, onVerQr, onCambiarClave) }
                     item(key = "accesos") { Accesos(info.accesos) }
                 }
                 ui.usuario?.let { u ->
@@ -534,10 +640,78 @@ private fun EsteCelular(i: AdminInfo) = Tarjeta("Celular de la Central") {
 }
 
 @Composable
-private fun Vinculos(onVerQr: () -> Unit, onCambiarClave: () -> Unit) = Tarjeta("Celulares vinculados") {
+private fun Actualizaciones(
+    a: AdminActualizacion,
+    onBuscar: () -> Unit,
+    onInstalar: () -> Unit,
+    onSola: (Boolean) -> Unit,
+) = Tarjeta("Actualizaciones") {
+    val cs = MaterialTheme.colorScheme
+    var confirmar by remember { mutableStateOf(false) }
     Text(
-        "Para vincular otro celular, mostrá el código y escanealo desde Wake on LAN en ese celular.",
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (a.disponible != null) "Versión ${a.actual} · hay una nueva: ${a.disponible}"
+        else "Versión ${a.actual} · al día" + (a.ultimaRevision?.let { " (revisado ${fecha(it)})" } ?: ""),
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (a.disponible != null) cs.primary else cs.onSurface,
+    )
+    (if (a.enCurso) "Actualizando…" else a.estado)?.let {
+        Spacer(Modifier.height(4.dp))
+        Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable { onSola(!a.automatica) }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Actualizar sola una vez por día (con Wi-Fi)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = a.automatica, onCheckedChange = onSola)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onBuscar, enabled = !a.enCurso) { Text("Buscar ahora") }
+        if (a.disponible != null && !a.enCurso) Button(onClick = { confirmar = true }) { Text("Actualizar ahora") }
+    }
+    if (confirmar) {
+        AlertDialog(
+            onDismissRequest = { confirmar = false },
+            title = { Text("¿Actualizar la Central a ${a.disponible}?") },
+            text = { Text("Se reinicia sola y deja de atender unos segundos.") },
+            confirmButton = { TextButton(onClick = { confirmar = false; onInstalar() }) { Text("Actualizar") } },
+            dismissButton = { TextButton(onClick = { confirmar = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+private fun Vinculos(
+    dispositivos: List<AdminDispositivo>?,
+    onRevocar: (AdminDispositivo) -> Unit,
+    onVerQr: () -> Unit,
+    onCambiarClave: () -> Unit,
+) = Tarjeta("Celulares vinculados") {
+    val cs = MaterialTheme.colorScheme
+    if (dispositivos != null) {
+        Text(
+            "Las apps se vinculan solas con Tailscale. Desde acá podés revocar cualquiera.",
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        if (dispositivos.isEmpty()) Text("Ninguno vinculado solo todavía.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        dispositivos.forEach { d ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (d.app == "camaras") Icons.Rounded.Videocam else Icons.Rounded.PowerSettingsNew, null, tint = cs.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("${d.nombre} · ${nombreApp(d.app)}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Último uso ${fecha(d.ultimo)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                TextButton(onClick = { onRevocar(d) }, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) { Text("Revocar") }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+    Text(
+        if (dispositivos != null) "Para una versión vieja de Wake on LAN, sin vínculo automático, mostrá el código."
+        else "Para vincular otro celular, mostrá el código y escanealo desde Wake on LAN en ese celular.",
+        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
     )
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -567,6 +741,95 @@ private fun Accesos(accesos: List<AdminAcceso>) = Tarjeta("Últimos accesos") {
             }
         }
     }
+}
+
+private fun nombreApp(app: String) = when (app) { "wol" -> "Wake on LAN"; "camaras" -> "Cámaras"; else -> app }
+
+/** IPv4 privada (10/8, 172.16/12, 192.168/16), como valida la Central: las cámaras sólo pueden estar en casa. */
+fun ipDeCasa(ip: String): Boolean {
+    val p = ip.trim().split('.')
+    if (p.size != 4) return false
+    val n = p.map { it.toIntOrNull() ?: return false }
+    if (n.any { it !in 0..255 }) return false
+    return n[0] == 10 || (n[0] == 172 && n[1] in 16..31) || (n[0] == 192 && n[1] == 168)
+}
+
+@Composable
+private fun CamaraAdmin(c: AdminCamara, onEditar: () -> Unit, onQuitar: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(onClick = onEditar, shape = MaterialTheme.shapes.large, color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Videocam, null, tint = cs.onSurfaceVariant)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(c.nombre, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${c.host} · RTSP ${c.puertoRtsp} · ONVIF ${c.puertoOnvif}", style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant)
+                Text(
+                    if (c.usuario.isBlank()) "Sin usuario" else "Usuario ${c.usuario}" + if (c.tieneContrasena) " · con contraseña" else " · sin contraseña",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onQuitar) { Icon(Icons.Rounded.DeleteOutline, "Quitar ${c.nombre}", tint = cs.onSurfaceVariant) }
+        }
+    }
+}
+
+@Composable
+private fun CamaraDialog(
+    inicial: AdminCamara?,
+    error: String?,
+    onCancelar: () -> Unit,
+    onGuardar: (nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int) -> Unit,
+) {
+    var nombre by remember { mutableStateOf(inicial?.nombre ?: "") }
+    var host by remember { mutableStateOf(inicial?.host ?: "") }
+    var usuario by remember { mutableStateOf(inicial?.usuario ?: "") }
+    var contrasena by remember { mutableStateOf("") }
+    var rtsp by remember { mutableStateOf((inicial?.puertoRtsp ?: 554).toString()) }
+    var onvif by remember { mutableStateOf((inicial?.puertoOnvif ?: 80).toString()) }
+    val ipOk = ipDeCasa(host)
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text(if (inicial == null) "Nueva cámara" else "Editar ${inicial.nombre}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(nombre, { nombre = it.take(60) }, label = { Text("Nombre") }, singleLine = true)
+                OutlinedTextField(
+                    host, { host = it }, label = { Text("IP en casa") }, singleLine = true, isError = host.isNotBlank() && !ipOk,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("Por ejemplo 192.168.0.80") },
+                )
+                OutlinedTextField(
+                    usuario, { usuario = it.take(64) }, label = { Text("Usuario de la cámara") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
+                )
+                OutlinedTextField(
+                    contrasena, { contrasena = it.take(128) }, label = { Text("Contraseña de la cámara") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = { Text(if (inicial?.tieneContrasena == true) "Vacía = no cambiarla" else "Se guarda en la Central") },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        rtsp, { rtsp = it.filter(Char::isDigit).take(5) }, label = { Text("RTSP") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        onvif, { onvif = it.filter(Char::isDigit).take(5) }, label = { Text("ONVIF") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = nombre.isNotBlank() && ipOk, onClick = {
+                onGuardar(
+                    nombre.trim(), host.trim(), usuario.trim(), contrasena,
+                    rtsp.toIntOrNull()?.takeIf { it in 1..65535 } ?: 554, onvif.toIntOrNull()?.takeIf { it in 1..65535 } ?: 80,
+                )
+            }) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
 }
 
 @Composable

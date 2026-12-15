@@ -78,6 +78,12 @@ class ScreenshotTest {
                     AdminEquipo("pc", "DESKTOP-65278U8", "94:DE:80:6B:62:9D", "192.168.0.4", 3389, true),
                     AdminEquipo("nb", "Notebook", "A4:BB:6D:12:90:EE", "192.168.0.20", 3389, false),
                 ),
+                camaras = listOf(AdminCamara("frente-a1b2", "Frente", "192.168.0.80", 554, 80, "admin", true)),
+                dispositivos = listOf(
+                    AdminDispositivo("d1", "motorola moto edge 60", "wol", now - 7_200_000, now - 60_000),
+                    AdminDispositivo("d2", "motorola moto edge 60", "camaras", now - 3_600_000, now - 120_000),
+                ),
+                actualizacion = AdminActualizacion("1.3.0", null, true, now - 600_000, "Actualizada sola a 1.3.0", false),
             ),
         )
     }
