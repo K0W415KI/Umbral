@@ -61,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -102,7 +103,13 @@ private class ColaPtz(private val onvif: Onvif, private val alcance: CoroutineSc
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaCamara(camara: Camara, central: AccesoCentral?, ajustes: Preferencias, onVolver: (() -> Unit)?) {
+fun PantallaCamara(
+    camara: Camara,
+    central: AccesoCentral?,
+    ajustes: Preferencias,
+    onVolver: (() -> Unit)?,
+    onPantallaCompleta: (Boolean) -> Unit = {},
+) {
     var calidad by remember { mutableStateOf(ajustes.calidad) }
     var completa by rememberSaveable { mutableStateOf(false) }
     var estado by remember { mutableStateOf<EstadoVideo>(EstadoVideo.Conectando) }
@@ -121,6 +128,13 @@ fun PantallaCamara(camara: Camara, central: AccesoCentral?, ajustes: Preferencia
     val alEstado: (EstadoVideo) -> Unit = { estado = it; if (it == EstadoVideo.EnVivo) huboImagen = true }
 
     PantallaCompleta(completa)
+    // Avisa a la app (por ejemplo, para esconder su barra de pestañas) al entrar y al salir de pantalla completa,
+    // también si se deja la cámara estando en pantalla completa.
+    val avisarCompleta by rememberUpdatedState(onPantallaCompleta)
+    DisposableEffect(completa) {
+        avisarCompleta(completa)
+        onDispose { if (completa) avisarCompleta(false) }
+    }
     BackHandler(enabled = completa) { completa = false }
     BackHandler(enabled = !completa && onVolver != null) { onVolver?.invoke() }
 

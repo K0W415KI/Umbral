@@ -47,7 +47,12 @@ import com.jfedele.camaras.ui.PantallaMosaico
  * casa o por Tailscale).
  */
 @Composable
-fun CamarasPantalla(fuente: FuenteCamaras, modifier: Modifier = Modifier) {
+fun CamarasPantalla(
+    fuente: FuenteCamaras,
+    modifier: Modifier = Modifier,
+    /** true al entrar en pantalla completa y false al salir (para que la app esconda su barra de pestañas). */
+    onPantallaCompleta: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     val prefs = remember { Preferencias(context) }
     var camaras by remember { mutableStateOf(prefs.copia()) }
@@ -85,7 +90,7 @@ fun CamarasPantalla(fuente: FuenteCamaras, modifier: Modifier = Modifier) {
     val elegida = abierta?.let { id -> camaras.firstOrNull { it.id == id } }
     when {
         elegida != null -> key(elegida.id) {
-            PantallaCamara(elegida, acceso, prefs, onVolver = { abierta = null })
+            PantallaCamara(elegida, acceso, prefs, onVolver = { abierta = null }, onPantallaCompleta = onPantallaCompleta)
         }
         camaras.isEmpty() && (cargando || problema != null) -> SinCamaras(modifier, cargando, problema) { pedido++ }
         else -> PantallaMosaico(
