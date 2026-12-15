@@ -19,7 +19,7 @@ data class Release(val version: String, val apkUrl: String, val size: Long, val 
  * firmado con la misma clave que la versión instalada.
  */
 object Updates {
-    private const val LATEST = "https://api.github.com/repos/K0W415KI/WOL-Android/releases/latest"
+    private const val LATEST = "https://api.github.com/repos/K0W415KI/Umbral/releases/latest"
     private const val TIMEOUT_MS = 8000
 
     /** Lee la respuesta de `releases/latest`. Null si no es un release con APK. */
