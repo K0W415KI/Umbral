@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono de las notificaciones (un solo color): el umbral del logo, un arco con la puerta entreabierta y la luz en el piso. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Marco con arco -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M6,20V10A6,6 0,0 1,18 10V20H16V10A4,4 0,0 0,8 10V20Z" />
+    <!-- Hoja de la puerta, abierta hacia adentro -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8.6,19.4L8.6,10.2A3.4,3.4 0,0 1,11.6 6.9L11.6,17.6Z" />
+    <!-- Luz que sale por la puerta -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.6,20H16L18.5,23H9.5Z" />
+</vector>

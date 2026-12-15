@@ -21,11 +21,42 @@ data class AdminSalud(
     val senalWifi: Int?, val desbloqueado: Boolean, val encendidoDesde: Long?,
 )
 
+/** Marca de una cámara: define la ruta del video y el usuario por defecto (Central 1.6.0+). */
+enum class TipoCamara(val api: String, val nombre: String, val usuario: String) {
+    THINGINO("thingino", "Thingino", "thingino"),
+    DAHUA("dahua", "Dahua / Imou", "admin"),
+    ;
+
+    companion object {
+        fun de(api: String?): TipoCamara? = entries.firstOrNull { it.api == api }
+    }
+}
+
 /** Una cámara dada de alta en la Central. La contraseña nunca viene: sólo si tiene. */
 data class AdminCamara(
     val id: String, val nombre: String, val host: String, val puertoRtsp: Int, val puertoOnvif: Int,
-    val usuario: String, val tieneContrasena: Boolean,
+    val usuario: String, val tieneContrasena: Boolean, val tipo: TipoCamara = TipoCamara.THINGINO,
 )
+
+/** Una cámara que la Central encontró en la red y todavía no está dada de alta (Central 1.4.0+). */
+data class AdminEncontrada(
+    val id: String, val host: String, val puertoOnvif: Int, val fabricante: String, val modelo: String,
+    val primeraVez: Long, val ultimaVez: Long,
+    /** Lo que la Central dedujo (null si no pudo). */
+    val tipo: TipoCamara? = null,
+) {
+    /** «Thingino T31», o «Cámara» si no dijo qué es. */
+    val descripcion: String get() = listOf(fabricante, modelo).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Cámara" }
+}
+
+/** Estado de la búsqueda de cámaras en la red. */
+data class AdminBusqueda(val buscando: Boolean, val ultimaBusqueda: Long?, val camaras: List<AdminEncontrada>)
+
+/** Router de casa configurado en la Central (sólo lectura, Central 1.6.0+). */
+data class AdminRouter(val configurado: Boolean, val url: String = "", val usuario: String = "", val tieneContrasena: Boolean = false)
+
+/** Un equipo que conoce el router. */
+data class AdminEquipoRed(val mac: String, val ip: String, val nombre: String, val activo: Boolean, val interfaz: String)
 
 /** Un celular o app vinculado solo a la Central (Central 1.3.0+). */
 data class AdminDispositivo(val id: String, val nombre: String, val app: String, val creado: Long, val ultimo: Long)
@@ -138,13 +169,49 @@ class CentralAdmin(
         else -> r.map { parseCamaras(it.texto()) }
     }
 
-    /** Alta (id nuevo) o cambio. [contrasena] vacía = conservar la que tiene. */
-    suspend fun guardarCamara(id: String, nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int): AdminResult<Unit> {
+    /**
+     * Alta (id nuevo) o cambio. [contrasena] vacía = conservar la que tiene. Devuelve si la Central comprobó usuario y
+     * contraseña con la cámara (true), si no pudo porque no contestó (false) o si no hizo falta probar (null). Con
+     * credenciales que la cámara rechaza, la Central no guarda nada y responde un error con el detalle.
+     */
+    suspend fun guardarCamara(
+        id: String, nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int,
+        tipo: TipoCamara = TipoCamara.THINGINO,
+    ): AdminResult<Boolean?> {
         val o = JSONObject().put("id", id).put("nombre", nombre).put("host", host).put("usuario", usuario)
-            .put("puertoRtsp", rtsp).put("puertoOnvif", onvif)
+            .put("puertoRtsp", rtsp).put("puertoOnvif", onvif).put("tipo", tipo.api)
         if (contrasena.isNotEmpty()) o.put("contrasena", contrasena)
-        return pedir("POST", "/api/v1/admin/camaras", o).map { }
+        return pedir("POST", "/api/v1/admin/camaras", o).map { r ->
+            runCatching { JSONObject(r.texto()) }.getOrNull()?.takeIf { it.has("verificada") }?.optBoolean("verificada")
+        }
     }
+
+    /** Null dentro del Ok si la Central no busca cámaras (anterior a la 1.4.0). */
+    suspend fun encontradas(): AdminResult<AdminBusqueda?> = when (val r = pedir("GET", "/api/v1/admin/camaras/encontradas")) {
+        is AdminResult.Error -> if (r.codigo == 404) AdminResult.Ok(null) else r
+        else -> r.map { parseBusqueda(it.texto()) }
+    }
+
+    /** Null dentro del Ok si la Central no tiene router (anterior a la 1.6.0). */
+    suspend fun router(): AdminResult<AdminRouter?> = when (val r = pedir("GET", "/api/v1/admin/router")) {
+        is AdminResult.Error -> if (r.codigo == 404) AdminResult.Ok(null) else r
+        else -> r.map { parseRouter(it.texto()) }
+    }
+
+    /** Prueba entrar al router y, si anda, la Central lo guarda. [contrasena] vacía = conservar la que tiene. */
+    suspend fun configurarRouter(url: String, usuario: String, contrasena: String): AdminResult<AdminRouter> {
+        val o = JSONObject().put("url", url).put("usuario", usuario)
+        if (contrasena.isNotEmpty()) o.put("contrasena", contrasena)
+        return pedir("PUT", "/api/v1/admin/router", o).map { parseRouter(it.texto()) }
+    }
+
+    suspend fun olvidarRouter(): AdminResult<Unit> = pedir("DELETE", "/api/v1/admin/router").map { }
+
+    suspend fun red(): AdminResult<List<AdminEquipoRed>> = pedir("GET", "/api/v1/admin/red").map { parseRed(it.texto()) }
+
+    suspend fun buscarCamaras(): AdminResult<Unit> = pedir("POST", "/api/v1/admin/camaras/buscar").map { }
+
+    suspend fun ignorarCamara(id: String): AdminResult<Unit> = pedir("POST", "/api/v1/admin/camaras/encontradas/$id/ignorar").map { }
 
     suspend fun quitarCamara(id: String): AdminResult<Unit> = pedir("DELETE", "/api/v1/admin/camaras/$id").map { }
 
@@ -223,8 +290,34 @@ class CentralAdmin(
                 AdminCamara(
                     it.getString("id"), it.optString("nombre"), it.optString("host"), it.optInt("puertoRtsp", 554),
                     it.optInt("puertoOnvif", 80), it.optString("usuario"), it.optBoolean("tieneContrasena"),
+                    TipoCamara.de(it.optString("tipo")) ?: TipoCamara.THINGINO,
                 )
             }
+        }
+
+        fun parseRouter(json: String): AdminRouter {
+            val o = JSONObject(json)
+            return AdminRouter(o.optBoolean("configurado"), o.optString("url"), o.optString("usuario"), o.optBoolean("tieneContrasena"))
+        }
+
+        fun parseRed(json: String): List<AdminEquipoRed> {
+            val a = JSONObject(json).optJSONArray("equipos")
+            return (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.map {
+                AdminEquipoRed(it.optString("mac"), it.optString("ip"), it.optString("nombre"), it.optBoolean("activo"), it.optString("interfaz"))
+            }
+        }
+
+        fun parseBusqueda(json: String): AdminBusqueda {
+            val o = JSONObject(json)
+            val a = o.optJSONArray("camaras")
+            val lista = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.map {
+                AdminEncontrada(
+                    it.getString("id"), it.optString("host"), it.optInt("puertoOnvif", 80), it.optString("fabricante"),
+                    it.optString("modelo"), it.optLong("primeraVez"), it.optLong("ultimaVez"),
+                    if (it.isNull("tipo")) null else TipoCamara.de(it.optString("tipo")),
+                )
+            }
+            return AdminBusqueda(o.optBoolean("buscando"), if (o.isNull("ultimaBusqueda")) null else o.optLong("ultimaBusqueda"), lista)
         }
 
         fun parseDispositivos(json: String): List<AdminDispositivo> {

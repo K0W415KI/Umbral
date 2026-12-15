@@ -34,9 +34,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) incoming = intent?.dataString
+        Presencia.programar(this)
         setContent {
             WolTheme {
-                WolApp(PcRepository(this), incomingLink = incoming, onLinkHandled = { incoming = null })
+                UmbralApp(PcRepository(this), incomingLink = incoming, onLinkHandled = { incoming = null })
             }
         }
     }
@@ -63,14 +64,20 @@ data class EditorTarget(val pc: Pc, val isNew: Boolean)
 
 /** Contenedor con estado: lógica de red y persistencia. La UI vive en [WolScreen]. */
 @Composable
-fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -> Unit = {}) {
+fun WolApp(
+    repo: PcRepository,
+    estado: EstadoUmbral,
+    incomingLink: String? = null,
+    onLinkHandled: () -> Unit = {},
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     var pcs by remember { mutableStateOf(repo.load()) }
-    var central by remember { mutableStateOf(repo.loadCentral()) }
-    var adminCentral by rememberSaveable { mutableStateOf(false) }
+    var central by estado.central
+    var adminCentral by estado.administrar
     val ui = remember { mutableStateMapOf<String, PcUi>() }
     val jobs = remember { mutableMapOf<String, Job>() }
     var editor by remember { mutableStateOf<EditorTarget?>(null) }
@@ -78,7 +85,7 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
     var refreshing by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
     var onWifi by remember { mutableStateOf(WakeOnLan.currentBroadcast(ctx) != null) }
-    var update by remember { mutableStateOf<UpdateUi?>(null) }
+    var update by estado.update
 
     fun persist(list: List<Pc>) { pcs = list; repo.save(list) }
     fun toast(msg: String) = scope.launch { snackbar.showSnackbar(msg, withDismissAction = false) }
@@ -225,6 +232,8 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
 
     // Una vez por apertura de la app: si en GitHub hay una versión más nueva, aparece el aviso arriba.
     LaunchedEffect(Unit) {
+        if (estado.revisoActualizacion) return@LaunchedEffect
+        estado.revisoActualizacion = true
         Updates.check(ctx)?.let { update = UpdateUi(it) }
     }
 
@@ -272,6 +281,7 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
                 }
                 CentralResult.Unauthorized -> toast("La Central rechazó la clave: generá el código de nuevo")
                 CentralResult.Unreachable -> toast("Se guardó la Central, pero no respondió. Revisá que esté activa y con Tailscale.")
+                is CentralResult.Rejected -> toast("La Central no dejó ver los equipos: ${r.detail.ifBlank { r.error }}")
             }
         }
     }
@@ -279,6 +289,8 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
     // Vínculo automático (Central 1.3.0+): sin Central todavía y en un Wi-Fi, la busca en la red y se vincula sola
     // por Tailscale. Sin QR. Una vez por apertura.
     LaunchedEffect(Unit) {
+        if (estado.buscoCentral) return@LaunchedEffect
+        estado.buscoCentral = true
         if (central != null || WakeOnLan.currentBroadcast(ctx) == null) return@LaunchedEffect
         when (val r = BuscarCentral.buscarYVincular(ctx)) {
             is ResultadoVinculo.Ok -> linkCentral(r.link)
@@ -327,6 +339,7 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
         CentralAdminScreen(
             link = linkCentral,
             repo = repo,
+            claveMiembro = if (estado.soyAdmin) linkCentral.key else null,
             onLinkChanged = { central = it; repo.saveCentral(it) },
             onClose = { adminCentral = false; scope.launch { refreshAll() } },
         )
@@ -334,6 +347,7 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
     }
 
     WolScreen(
+        modifier = modifier,
         pcs = pcs,
         states = ui,
         onWifi = onWifi,

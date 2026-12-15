@@ -66,13 +66,14 @@ fun WolScreen(
     onUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
     onCentral: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val listState = rememberLazyListState()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = cs.background,
         topBar = {
             LargeTopAppBar(

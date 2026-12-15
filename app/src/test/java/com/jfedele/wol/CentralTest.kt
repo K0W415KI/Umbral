@@ -30,11 +30,11 @@ class CentralTest {
     @Test fun parsesPcList() {
         val l = Central.parsePcs(
             """{"equipos":[
-                {"id":"a","nombre":"PC","mac":"94:DE:80:6B:62:9D","monitor":true,"encendida":true},
+                {"id":"a","nombre":"PC","mac":"02:1A:2B:3C:4D:5E","monitor":true,"encendida":true},
                 {"id":"b","nombre":"TV","mac":"00:11:22:33:44:55","monitor":false,"encendida":null}]}"""
         )
         assertEquals(2, l.size)
-        assertEquals(CentralPc("a", "PC", "94:DE:80:6B:62:9D", true, true), l[0])
+        assertEquals(CentralPc("a", "PC", "02:1A:2B:3C:4D:5E", true, true), l[0])
         assertNull(l[1].on)
     }
 

@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -59,6 +61,14 @@ data class AdminUi(
     /** Null si la Central no tiene cámaras / vínculo automático (versión anterior). */
     val camaras: List<AdminCamara>? = null,
     val dispositivos: List<AdminDispositivo>? = null,
+    /** Cámaras encontradas en la red sin dar de alta (null si la Central no busca: anterior a la 1.4.0). */
+    val busqueda: AdminBusqueda? = null,
+    /** Router de casa (null si la Central no lo soporta: anterior a la 1.6.0). */
+    val router: AdminRouter? = null,
+    /** Equipos que conoce el router (null mientras no se pidieron o si no respondió). */
+    val red: List<AdminEquipoRed>? = null,
+    /** Por qué no se pudo leer el router, si pasó. */
+    val errorRed: String? = null,
 )
 
 /**
@@ -72,13 +82,15 @@ fun CentralAdminScreen(
     repo: PcRepository,
     onLinkChanged: (CentralLink) -> Unit,
     onClose: () -> Unit,
+    /** Clave de este celular si es administrador de la casa: entra sin usuario ni contraseña. */
+    claveMiembro: String? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var actual by remember { mutableStateOf(link) }
     val cliente = remember {
-        CentralAdmin({ actual }, repo.loadCentralSession()) { host ->
+        CentralAdmin({ actual }, repo.loadCentralSession() ?: claveMiembro) { host ->
             if (host != actual.hosts.first()) {
                 actual = actual.copy(hosts = listOf(host) + (actual.hosts - host))
                 onLinkChanged(actual)
@@ -99,6 +111,11 @@ fun CentralAdminScreen(
     var camaraNueva by remember { mutableStateOf(false) }
     var errorCamara by remember { mutableStateOf<String?>(null) }
     var camaraAQuitar by remember { mutableStateOf<AdminCamara?>(null) }
+    /** Cámara encontrada en la red que se está agregando (rellena IP y puerto ONVIF). */
+    var camaraEncontrada by remember { mutableStateOf<AdminEncontrada?>(null) }
+    var configurandoRouter by remember { mutableStateOf(false) }
+    var errorRouter by remember { mutableStateOf<String?>(null) }
+    var olvidarRouter by remember { mutableStateOf(false) }
     var aRevocar by remember { mutableStateOf<AdminDispositivo?>(null) }
 
     BackHandler(onBack = onClose)
@@ -120,6 +137,15 @@ fun CentralAdminScreen(
         AdminResult.Unreachable -> { ui = ui.copy(sinConexion = true, cargando = false); aviso("La Central no responde. ¿Tenés Tailscale prendido?"); null }
     }
 
+    fun cargarRed() = scope.launch {
+        ui = when (val r = cliente.red()) {
+            is AdminResult.Ok -> ui.copy(red = r.value, errorRed = null)
+            is AdminResult.Error -> ui.copy(red = null, errorRed = r.detalle)
+            AdminResult.Unreachable -> ui.copy(errorRed = "La Central no responde")
+            AdminResult.SinSesion -> ui
+        }
+    }
+
     fun cargar() = scope.launch {
         ui = ui.copy(cargando = true)
         val info = resolver(cliente.info()) ?: return@launch
@@ -128,10 +154,28 @@ fun CentralAdminScreen(
         val act = (cliente.actualizacion() as? AdminResult.Ok)?.value
         val cams = (cliente.camaras() as? AdminResult.Ok)?.value
         val disp = (cliente.dispositivos() as? AdminResult.Ok)?.value
+        val busq = (cliente.encontradas() as? AdminResult.Ok)?.value
+        val rt = (cliente.router() as? AdminResult.Ok)?.value
         ui = ui.copy(
             sesion = true, info = info, equipos = equipos, usuario = usuario, actualizacion = act,
-            camaras = cams, dispositivos = disp, cargando = false, sinConexion = false,
+            camaras = cams, dispositivos = disp, busqueda = busq, router = rt, cargando = false, sinConexion = false,
         )
+        if (rt?.configurado == true) cargarRed()
+    }
+
+    /** Pide una búsqueda y mira cada 2 s hasta que termine (tarda unos 10 s). */
+    fun buscarCamaras() = scope.launch {
+        resolver(cliente.buscarCamaras()) ?: return@launch
+        ui = ui.copy(busqueda = (ui.busqueda ?: AdminBusqueda(true, null, emptyList())).copy(buscando = true))
+        repeat(15) {
+            kotlinx.coroutines.delay(2_000)
+            val b = (cliente.encontradas() as? AdminResult.Ok)?.value ?: return@launch
+            ui = ui.copy(busqueda = b)
+            if (!b.buscando) {
+                aviso(if (b.camaras.isEmpty()) "No encontré cámaras nuevas" else "Encontré ${b.camaras.size} " + if (b.camaras.size == 1) "cámara" else "cámaras")
+                return@launch
+            }
+        }
     }
 
     fun conActualizacion(r: AdminResult<AdminActualizacion>) { resolver(r)?.let { ui = ui.copy(actualizacion = it) } }
@@ -204,6 +248,14 @@ fun CentralAdminScreen(
         onEditarCamara = { errorCamara = null; camaraEditando = it },
         onQuitarCamara = { camaraAQuitar = it },
         onRevocar = { aRevocar = it },
+        onBuscarCamaras = { buscarCamaras() },
+        onConfigurarRouter = { errorRouter = null; configurandoRouter = true },
+        onOlvidarRouter = { olvidarRouter = true },
+        onActualizarRed = { cargarRed() },
+        onAgregarEncontrada = { errorCamara = null; camaraEncontrada = it; camaraNueva = true },
+        onIgnorarEncontrada = { e ->
+            scope.launch { resolver(cliente.ignorarCamara(e.id))?.let { aviso("No la voy a mostrar más"); cargar() } }
+        },
         onSalir = {
             scope.launch { cliente.salir(); sinSesion(null) }
         },
@@ -227,20 +279,68 @@ fun CentralAdminScreen(
     }
 
     if (camaraNueva || camaraEditando != null) {
+        val hallada = camaraEncontrada
         CamaraDialog(
-            inicial = camaraEditando,
+            inicial = camaraEditando ?: hallada?.let {
+                val tipo = it.tipo ?: if (it.descripcion.contains("thingino", ignoreCase = true)) TipoCamara.THINGINO else null
+                AdminCamara("", "", it.host, 554, it.puertoOnvif, tipo?.usuario ?: "", false, tipo ?: TipoCamara.THINGINO)
+            },
+            nueva = camaraEditando == null,
             error = errorCamara,
-            onCancelar = { camaraNueva = false; camaraEditando = null },
-            onGuardar = { nombre, host, usuario, contrasena, rtsp, onvif ->
+            onCancelar = { camaraNueva = false; camaraEditando = null; camaraEncontrada = null },
+            onGuardar = { nombre, host, usuario, contrasena, rtsp, onvif, tipo ->
                 val id = camaraEditando?.id ?: CentralAdmin.idCamara(nombre)
                 scope.launch {
-                    when (val r = cliente.guardarCamara(id, nombre, host, usuario, contrasena, rtsp, onvif)) {
-                        is AdminResult.Ok -> { camaraNueva = false; camaraEditando = null; aviso("$nombre quedó guardada"); cargar() }
+                    when (val r = cliente.guardarCamara(id, nombre, host, usuario, contrasena, rtsp, onvif, tipo)) {
+                        is AdminResult.Ok -> {
+                            camaraNueva = false; camaraEditando = null; camaraEncontrada = null
+                            aviso(
+                                when (r.value) {
+                                    true -> "$nombre quedó guardada: usuario y contraseña comprobados"
+                                    false -> "$nombre quedó guardada, pero no contestó: ¿está prendida?"
+                                    null -> "$nombre quedó guardada"
+                                },
+                            )
+                            cargar()
+                        }
                         is AdminResult.Error -> errorCamara = r.detalle
                         else -> resolver(r)
                     }
                 }
             },
+        )
+    }
+
+    if (configurandoRouter) {
+        RouterDialog(
+            inicial = ui.router,
+            error = errorRouter,
+            onCancelar = { configurandoRouter = false },
+            onGuardar = { url, usuario, contrasena ->
+                errorRouter = null
+                scope.launch {
+                    when (val r = cliente.configurarRouter(url, usuario, contrasena)) {
+                        is AdminResult.Ok -> { configurandoRouter = false; aviso("Router conectado: la Central ya ve los equipos"); ui = ui.copy(router = r.value); cargarRed() }
+                        is AdminResult.Error -> errorRouter = r.detalle
+                        else -> resolver(r)
+                    }
+                }
+            },
+        )
+    }
+
+    if (olvidarRouter) {
+        AlertDialog(
+            onDismissRequest = { olvidarRouter = false },
+            title = { Text("¿Desconectar el router?") },
+            text = { Text("La Central borra el usuario y la contraseña del router y deja de avisar equipos nuevos.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    olvidarRouter = false
+                    scope.launch { resolver(cliente.olvidarRouter())?.let { ui = ui.copy(router = AdminRouter(false), red = null, errorRed = null) } }
+                }) { Text("Desconectar") }
+            },
+            dismissButton = { TextButton(onClick = { olvidarRouter = false }) { Text("Cancelar") } },
         )
     }
 
@@ -297,7 +397,7 @@ fun CentralAdminScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Image(img, "Código para vincular un celular", Modifier.size(240.dp).clip(MaterialTheme.shapes.medium))
                     Spacer(Modifier.height(12.dp))
-                    Text("En el otro celular, en Wake on LAN, tocá el ícono de QR y escaneá este código.", textAlign = TextAlign.Center)
+                    Text("En el otro celular, en Umbral, tocá el ícono de QR y escaneá este código.", textAlign = TextAlign.Center)
                 }
             },
             confirmButton = { TextButton(onClick = { qr = null }) { Text("Listo") } },
@@ -376,6 +476,12 @@ fun CentralAdminContent(
     onEditarCamara: (AdminCamara) -> Unit = {},
     onQuitarCamara: (AdminCamara) -> Unit = {},
     onRevocar: (AdminDispositivo) -> Unit = {},
+    onBuscarCamaras: () -> Unit = {},
+    onConfigurarRouter: () -> Unit = {},
+    onOlvidarRouter: () -> Unit = {},
+    onActualizarRed: () -> Unit = {},
+    onAgregarEncontrada: (AdminEncontrada) -> Unit = {},
+    onIgnorarEncontrada: (AdminEncontrada) -> Unit = {},
     onSalir: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
@@ -454,12 +560,14 @@ fun CentralAdminContent(
                     }
                     if (cams.isEmpty()) item {
                         Text(
-                            "Se cargan una sola vez acá y la app Cámaras de cada celular vinculado las ve sola.",
+                            "Se cargan una sola vez acá y todos los de la casa las ven en Cámaras.",
                             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                         )
                     }
                     items(cams, key = { "cam-" + it.id }) { c -> CamaraAdmin(c, { onEditarCamara(c) }, { onQuitarCamara(c) }) }
+                    ui.busqueda?.let { b -> item(key = "encontradas") { Encontradas(b, onBuscarCamaras, onAgregarEncontrada, onIgnorarEncontrada) } }
                 }
+                ui.router?.let { r -> item(key = "red") { RedDeCasa(r, ui.red, ui.errorRed, onConfigurarRouter, onOlvidarRouter, onActualizarRed) } }
                 ui.info?.let { info ->
                     item(key = "celular") { EsteCelular(info) }
                     ui.actualizacion?.let { a ->
@@ -520,10 +628,12 @@ private fun EntrarCentral(ui: AdminUi, error: String?, onEntrar: (String, String
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         )
         Row(
-            Modifier.fillMaxWidth().clickable { recordar = !recordar }.padding(vertical = 4.dp),
+            Modifier.fillMaxWidth()
+                .toggleable(value = recordar, role = Role.Checkbox, onValueChange = { recordar = it })
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(recordar, { recordar = it })
+            Checkbox(recordar, onCheckedChange = null)
             Text("Recordar en este celular (30 días)")
         }
         error?.let {
@@ -659,11 +769,14 @@ private fun Actualizaciones(
         Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
     Row(
-        Modifier.fillMaxWidth().clickable { onSola(!a.automatica) }.padding(vertical = 8.dp),
+        Modifier.fillMaxWidth()
+            .toggleable(value = a.automatica, role = Role.Switch, onValueChange = onSola)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Actualizar sola una vez por día (con Wi-Fi)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = a.automatica, onCheckedChange = onSola)
+        Switch(checked = a.automatica, onCheckedChange = null)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onBuscar, enabled = !a.enCurso) { Text("Buscar ahora") }
@@ -709,8 +822,8 @@ private fun Vinculos(
         Spacer(Modifier.height(12.dp))
     }
     Text(
-        if (dispositivos != null) "Para una versión vieja de Wake on LAN, sin vínculo automático, mostrá el código."
-        else "Para vincular otro celular, mostrá el código y escanealo desde Wake on LAN en ese celular.",
+        if (dispositivos != null) "Para un celular con una versión vieja, sin vínculo automático, mostrá el código."
+        else "Para vincular otro celular, mostrá el código y escanealo desde Umbral en ese celular.",
         style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
     )
     Spacer(Modifier.height(12.dp))
@@ -743,7 +856,7 @@ private fun Accesos(accesos: List<AdminAcceso>) = Tarjeta("Últimos accesos") {
     }
 }
 
-private fun nombreApp(app: String) = when (app) { "wol" -> "Wake on LAN"; "camaras" -> "Cámaras"; else -> app }
+private fun nombreApp(app: String) = when (app) { "wol" -> "Umbral"; "camaras" -> "Cámaras (app vieja)"; else -> app }
 
 /** IPv4 privada (10/8, 172.16/12, 192.168/16), como valida la Central: las cámaras sólo pueden estar en casa. */
 fun ipDeCasa(ip: String): Boolean {
@@ -763,7 +876,7 @@ private fun CamaraAdmin(c: AdminCamara, onEditar: () -> Unit, onQuitar: () -> Un
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(c.nombre, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${c.host} · RTSP ${c.puertoRtsp} · ONVIF ${c.puertoOnvif}", style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant)
+                Text("${c.tipo.nombre} · ${c.host} · RTSP ${c.puertoRtsp}", style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant)
                 Text(
                     if (c.usuario.isBlank()) "Sin usuario" else "Usuario ${c.usuario}" + if (c.tieneContrasena) " · con contraseña" else " · sin contraseña",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
@@ -774,13 +887,162 @@ private fun CamaraAdmin(c: AdminCamara, onEditar: () -> Unit, onQuitar: () -> Un
     }
 }
 
+/** Router de casa, sólo lectura: qué equipos están conectados. */
+@Composable
+private fun RedDeCasa(
+    r: AdminRouter,
+    red: List<AdminEquipoRed>?,
+    error: String?,
+    onConfigurar: () -> Unit,
+    onOlvidar: () -> Unit,
+    onActualizar: () -> Unit,
+) = Tarjeta("Red de casa") {
+    val cs = MaterialTheme.colorScheme
+    var todos by remember { mutableStateOf(false) }
+    if (!r.configurado) {
+        Text(
+            "Conectá el router para ver qué equipos están en el Wi-Fi y recibir un aviso cuando aparezca uno nuevo. " +
+                "La Central sólo lee: no puede cambiar nada del router.",
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+        )
+        FilledTonalButton(onClick = onConfigurar, modifier = Modifier.heightIn(min = 48.dp)) { Text("Conectar el router") }
+        return@Tarjeta
+    }
+    when {
+        error != null -> Nota(Icons.Rounded.ErrorOutline, error, grave = true)
+        red == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        else -> {
+            val activos = red.filter { it.activo }
+            Text(
+                "${activos.size} conectados ahora · ${red.size} conocidos por el router",
+                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+            )
+            (if (todos) red else activos).forEach { e ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (e.interfaz.contains("wifi", ignoreCase = true) || e.interfaz.contains("802", ignoreCase = true)) Icons.Rounded.Wifi else Icons.Rounded.SettingsEthernet,
+                        contentDescription = if (e.interfaz.isBlank()) null else e.interfaz,
+                        tint = if (e.activo) cs.primary else cs.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.nombre, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOf(e.ip, e.mac).filter { it.isNotBlank() }.joinToString(" · ") + if (e.activo) "" else " · desconectado",
+                            style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (red.size > activos.size) {
+                TextButton(onClick = { todos = !todos }) { Text(if (todos) "Ver sólo los conectados" else "Ver también los desconectados") }
+            }
+        }
+    }
+    Text("${r.usuario} en ${r.url}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onActualizar) { Text("Actualizar") }
+        TextButton(onClick = onConfigurar) { Text("Cambiar") }
+        TextButton(onClick = onOlvidar) { Text("Desconectar") }
+    }
+}
+
+@Composable
+private fun RouterDialog(
+    inicial: AdminRouter?,
+    error: String?,
+    onCancelar: () -> Unit,
+    onGuardar: (url: String, usuario: String, contrasena: String) -> Unit,
+) {
+    val yaEsta = inicial?.configurado == true
+    var url by remember { mutableStateOf(if (yaEsta) inicial!!.url.removePrefix("https://") else "192.168.0.1") }
+    var usuario by remember { mutableStateOf(if (yaEsta) inicial!!.usuario else "admin") }
+    var contrasena by remember { mutableStateOf("") }
+    var probando by remember { mutableStateOf(false) }
+    LaunchedEffect(error) { probando = false }
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("Router de casa") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Los datos con los que entrás a la página del router. Quedan guardados sólo en la Central y nunca vuelven a los celulares.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    url, { url = it.trim() }, label = { Text("Dirección") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                OutlinedTextField(
+                    usuario, { usuario = it.take(64) }, label = { Text("Usuario") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
+                )
+                OutlinedTextField(
+                    contrasena, { contrasena = it.take(128) }, label = { Text("Contraseña") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = { if (yaEsta && inicial!!.tieneContrasena) Text("Vacía = no cambiarla") },
+                )
+                if (probando) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !probando && url.isNotBlank() && usuario.isNotBlank() && (contrasena.isNotEmpty() || (yaEsta && inicial!!.tieneContrasena)),
+                onClick = { probando = true; onGuardar(url, usuario.trim(), contrasena) },
+            ) { Text("Probar y guardar") }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
+}
+
+/** Cámaras que la Central encontró sola en la red: se agregan con su usuario y contraseña, o se ignoran. */
+@Composable
+private fun Encontradas(
+    b: AdminBusqueda,
+    onBuscar: () -> Unit,
+    onAgregar: (AdminEncontrada) -> Unit,
+    onIgnorar: (AdminEncontrada) -> Unit,
+) = Tarjeta("Encontradas en la red") {
+    val cs = MaterialTheme.colorScheme
+    Text(
+        when {
+            b.buscando -> "Buscando cámaras en el Wi-Fi de casa…"
+            b.camaras.isNotEmpty() -> "Están en tu red pero todavía nadie las ve. Agregalas con su usuario y contraseña."
+            b.ultimaBusqueda != null -> "No hay cámaras nuevas. Última búsqueda: ${fecha(b.ultimaBusqueda)}. Busca sola una vez por día."
+            else -> "La Central busca cámaras una vez por día. También podés buscar ahora."
+        },
+        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+    )
+    if (b.buscando) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
+    b.camaras.forEach { e ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Videocam, null, tint = cs.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.descripcion, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(e.host, style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant)
+            }
+            TextButton(onClick = { onIgnorar(e) }) { Text("Ignorar") }
+            FilledTonalButton(onClick = { onAgregar(e) }) { Text("Agregar") }
+        }
+    }
+    OutlinedButton(onClick = onBuscar, enabled = !b.buscando, modifier = Modifier.heightIn(min = 48.dp)) {
+        Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Buscar ahora")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CamaraDialog(
     inicial: AdminCamara?,
+    nueva: Boolean = inicial == null,
     error: String?,
     onCancelar: () -> Unit,
-    onGuardar: (nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int) -> Unit,
+    onGuardar: (nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int, tipo: TipoCamara) -> Unit,
 ) {
+    var tipo by remember { mutableStateOf(inicial?.tipo ?: TipoCamara.THINGINO) }
     var nombre by remember { mutableStateOf(inicial?.nombre ?: "") }
     var host by remember { mutableStateOf(inicial?.host ?: "") }
     var usuario by remember { mutableStateOf(inicial?.usuario ?: "") }
@@ -790,13 +1052,27 @@ private fun CamaraDialog(
     val ipOk = ipDeCasa(host)
     AlertDialog(
         onDismissRequest = onCancelar,
-        title = { Text(if (inicial == null) "Nueva cámara" else "Editar ${inicial.nombre}") },
+        title = { Text(if (nueva) "Nueva cámara" else "Editar ${inicial?.nombre}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(nombre, { nombre = it.take(60) }, label = { Text("Nombre") }, singleLine = true)
+                Text("Marca", style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    TipoCamara.entries.forEachIndexed { i, t ->
+                        SegmentedButton(
+                            selected = tipo == t,
+                            onClick = {
+                                // El usuario por defecto sigue a la marca mientras no se haya escrito otro.
+                                if (usuario.isBlank() || usuario == tipo.usuario) usuario = t.usuario
+                                tipo = t
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(i, TipoCamara.entries.size),
+                        ) { Text(t.nombre) }
+                    }
+                }
                 OutlinedTextField(
                     host, { host = it }, label = { Text("IP en casa") }, singleLine = true, isError = host.isNotBlank() && !ipOk,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("Por ejemplo 192.168.0.80") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("Por ejemplo 192.168.0.70") },
                 )
                 OutlinedTextField(
                     usuario, { usuario = it.take(64) }, label = { Text("Usuario de la cámara") }, singleLine = true,
@@ -824,7 +1100,7 @@ private fun CamaraDialog(
             TextButton(enabled = nombre.isNotBlank() && ipOk, onClick = {
                 onGuardar(
                     nombre.trim(), host.trim(), usuario.trim(), contrasena,
-                    rtsp.toIntOrNull()?.takeIf { it in 1..65535 } ?: 554, onvif.toIntOrNull()?.takeIf { it in 1..65535 } ?: 80,
+                    rtsp.toIntOrNull()?.takeIf { it in 1..65535 } ?: 554, onvif.toIntOrNull()?.takeIf { it in 1..65535 } ?: 80, tipo,
                 )
             }) { Text("Guardar") }
         },

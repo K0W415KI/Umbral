@@ -19,7 +19,7 @@ data class Release(val version: String, val apkUrl: String, val size: Long, val 
  * firmado con la misma clave que la versión instalada.
  */
 object Updates {
-    private const val LATEST = "https://api.github.com/repos/K0W415KI/WOL-Android/releases/latest"
+    private const val LATEST = "https://api.github.com/repos/K0W415KI/Umbral/releases/latest"
     private const val TIMEOUT_MS = 8000
 
     /** Lee la respuesta de `releases/latest`. Null si no es un release con APK. */
@@ -72,7 +72,7 @@ object Updates {
     /** Baja el APK a la caché de la app informando el avance (0..1). */
     suspend fun download(ctx: Context, release: Release, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "actualizaciones").apply { deleteRecursively(); mkdirs() }
-        val out = File(dir, "WOL-Android-${release.version}.apk")
+        val out = File(dir, "Umbral-${release.version}.apk")
         val conn = URL(release.apkUrl).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = TIMEOUT_MS

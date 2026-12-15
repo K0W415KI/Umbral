@@ -1,92 +1,90 @@
-# WOL-Android — Wake on LAN para Android
+<p align="center"><img src="docs/logo.png" alt="Umbral" width="600"></p>
 
-App Android nativa (Kotlin + Jetpack Compose, Material 3) para encender tu PC de escritorio desde el celular con **Wake on LAN**, con búsqueda automática de equipos en la red.
+<p align="center"><b>Tu casa, desde el celular. Sin nube.</b><br>
+Encendé tus PC, mirá tus cámaras y sabé quién está en casa, desde cualquier lado.</p>
 
-| Inicio (oscuro) | Inicio (claro) | Búsqueda en la red | Agregar equipo |
+---
+
+**Umbral** es una app para Android que junta en un solo lugar lo que pasa en tu casa: las computadoras, las cámaras, la gente y la red. Todo corre en equipos tuyos: un celular viejo que queda enchufado en casa hace de **Central**, y desde afuera se llega por [Tailscale](https://tailscale.com). No hay servidores de terceros, cuentas en la nube ni puertos abiertos en el router, y anda aunque tu proveedor use CGNAT.
+
+| Equipos | Casa | Administración | Red de casa |
 |---|---|---|---|
-| ![](screenshots/1_inicio_oscuro.png) | ![](screenshots/2_inicio_claro.png) | ![](screenshots/4_busqueda.png) | ![](screenshots/5_editor.png) |
+| ![](screenshots/1_inicio_oscuro.png) | ![](screenshots/11_casa.png) | ![](screenshots/10_central_admin.png) | ![](screenshots/13_red_de_casa.png) |
 
-| Monitor del sistema (oscuro) | Monitor del sistema (claro) |
-|---|---|
-| ![](screenshots/6_monitor_oscuro.png) | ![](screenshots/7_monitor_claro.png) |
+## Qué hace
 
-## Funciones
+- **Equipos.** Encendé tus PC con Wake on LAN, en casa o desde afuera (por la Central). Si la PC tiene [Monitor del sistema](https://github.com/K0W415KI/monitor-sistema), ves CPU, RAM, temperatura, discos e incidentes en vivo.
+- **Cámaras.** Video en vivo y movimiento (PTZ por ONVIF) de cámaras **Thingino** y **Dahua / Imou**. En casa va directo; desde afuera, por la pasarela de la Central. La Central encuentra sola las cámaras nuevas de la red y un administrador las agrega con un toque.
+- **Casa.** Cada celular que se une es un miembro del grupo: todos ven quién está en casa y quién afuera. El primero administra y puede nombrar a otros administradores, renombrar o sacar miembros.
+- **Avisos.** Notificaciones cuando una PC se enciende, el Monitor detecta algo grave, la Central se desenchufa o se calienta, alguien llega o se va, aparece una cámara o un equipo desconocido en el Wi-Fi. Sin nube: el celular le pregunta a la Central cada 15 minutos.
+- **Red de casa.** Con el usuario de tu router (Sagemcom F@st, como los de Telecentro), la Central lista los equipos conectados. **Sólo lectura:** no puede cambiar nada del router.
 
-- **Encender con un toque:** envía el *magic packet* por UDP (puerto 9) a la dirección de broadcast de tu Wi-Fi o a un destino remoto (IP pública/DDNS).
-- **Estado en vivo:** si cargás la IP y un puerto TCP abierto de la PC (3389, 445, 22…), muestra si está encendida y sigue el arranque durante ~2 minutos.
-- **Búsqueda en la red:** detecta las PCs encendidas y obtiene **nombre y MAC** por NetBIOS (como `nbtstat -A`), porque desde Android 10 las apps no pueden leer la tabla ARP. También prueba puertos comunes para dejar configurado el chequeo de estado.
-- **Ver cómo viene la PC** (con [Monitor del sistema](https://github.com/K0W415KI/monitor-sistema) 2.3.0 o posterior): CPU, RAM, temperatura e incidentes en la tarjeta; al tocarla, el detalle con la última hora, GPU, discos y lo que más consume. Se actualiza cada 15 s (cada 5 s con el detalle abierto). Sólo lectura.
-- Modo oscuro (OLED) y claro, pull-to-refresh, deshacer al eliminar, vibración al confirmar.
+## Cómo funciona
+
+```
+                     Tailscale (desde cualquier lado)
+   Celulares  ───────────────────────────────────────►  Umbral Central
+   con Umbral                                          (celular viejo, en casa)
+                                                          │  Wi-Fi de casa
+                          ┌───────────────┬───────────────┼───────────────┐
+                          ▼               ▼               ▼               ▼
+                    PC (Wake on LAN  Cámaras (RTSP,    Router         Otros
+                    + Monitor)       ONVIF)            (sólo lectura)
+```
+
+- **[Umbral Central](https://github.com/K0W415KI/Umbral-Central)** centraliza y reenvía: guarda equipos, cámaras y miembros, manda el *magic packet* en la red de casa, hace de pasarela del video y junta las novedades para los avisos. Cada sistema sigue haciendo su trabajo: las métricas son del Monitor, el video es de la cámara.
+- **Umbral** (esta app) es lo que usa cada persona de la casa. En el Wi-Fi de casa habla directo con todo; afuera, pasa por la Central.
 
 ## Instalación
 
-Descargá el APK desde [Releases](../../releases) e instalalo (permití "instalar apps de origen desconocido"). Requiere Android 8.0+.
+1. **La Central:** en un celular viejo, instalá Tailscale y el APK de [Umbral Central](https://github.com/K0W415KI/Umbral-Central/releases). Dejalo enchufado y conectado al Wi-Fi.
+2. **Umbral:** en tu celular, instalá Tailscale (con la misma cuenta) y el APK desde [Releases](../../releases). Android 8.0 o posterior.
+3. Abrí Umbral en el Wi-Fi de casa con Tailscale prendido: **encuentra la Central y se une solo**, sin códigos. El primero en unirse administra la casa.
+4. Desde *Casa › Administrar la Central* cargás tus PC (escaneando el código del Monitor), tus cámaras y, si querés, el router.
 
-**Actualizaciones:** desde la 1.2, al abrir la app se fija si hay un release más nuevo en GitHub y muestra un aviso arriba. Con *Actualizar* baja el APK y abre el instalador de Android, que pide confirmación (la primera vez, también el permiso de instalar apps de esta fuente). Si venís de la 1.1 o anterior firmada con otra clave, desinstalala una vez antes de instalar la nueva.
+Para sumar a alguien: que instale Umbral y Tailscale (en tu tailnet) y la abra en el Wi-Fi de casa.
 
-## Preparar la PC
+**Actualizaciones:** Umbral avisa cuando hay una versión nueva en Releases y la instala con tu confirmación. La Central se actualiza sola una vez por día.
+
+## Seguridad
+
+- **Nada sale de casa:** la Central sólo atiende la red local y Tailscale (`100.64.0.0/10`), rechaza pedidos de páginas web (chequeo de `Host` y `Origin`) y bloquea tras 10 intentos fallidos por minuto.
+- **Una clave por celular:** cada miembro recibe su propia clave al unirse (la Central guarda sólo su SHA-256) y un administrador la revoca sacándolo del grupo.
+- **Las contraseñas quedan en la Central:** las del Monitor, las cámaras y el router se guardan en el almacenamiento protegido del celular de la Central y la API nunca las devuelve. El panel web usa PBKDF2.
+- **Router en sólo lectura:** el cliente del router implementa únicamente entrar, leer y salir. Fija el certificado HTTPS del router la primera vez.
+- **APK firmados con la misma clave** desde la 1.1: la Central verifica la firma antes de actualizarse.
+
+## Preparar la PC para Wake on LAN
 
 1. **BIOS/UEFI:** activá *Wake on LAN* / *Power On by PCI-E* y desactivá *ErP / Deep Sleep*.
-2. **Windows → Administrador de dispositivos → placa de red:**
-   - *Opciones avanzadas*: "Wake on Magic Packet" = Habilitado.
-   - *Administración de energía*: "Permitir que este dispositivo reactive el equipo".
+2. **Windows › Administrador de dispositivos › placa de red:** en *Opciones avanzadas*, "Wake on Magic Packet" habilitado; en *Administración de energía*, "Permitir que este dispositivo reactive el equipo".
 3. **Desactivá el Inicio rápido** (Opciones de energía).
-4. Conectá la PC **por cable** (WoL por Wi-Fi casi nunca funciona).
-5. Para que la búsqueda obtenga la MAC: *NetBIOS sobre TCP/IP* habilitado (IPv4 → Opciones avanzadas → WINS). Si no, la MAC sale con `ipconfig /all` → "Dirección física".
+4. Conectá la PC **por cable**: Wake on LAN por Wi-Fi casi nunca funciona.
 
-> La búsqueda solo encuentra equipos **encendidos**. Agregala una vez y después la podés prender aunque esté apagada.
-
-### Vincular con Monitor del sistema
-
-1. En la PC, en el Monitor: *Ajustes → Privacidad → Celular → Activar*. Windows pregunta si la app puede usar la red: permití **redes privadas**.
-2. En el celular, tocá el ícono de QR arriba a la derecha (o apuntá la cámara al código: abre la app sola) y escaneá el código.
-3. Si la PC ya estaba en la lista (misma MAC), queda vinculada; si no, se abre el formulario con nombre, MAC e IP ya cargados.
-
-El celular consulta `http://<ip>:47811/api/v1/estado` con la clave del código. Funciona en la misma red o por Tailscale. Si en la PC tocan *Cambiar clave*, la tarjeta lo avisa y hay que volver a escanear. Para desvincular: editar el equipo → *Desvincular*.
-
-### Desde fuera de casa: con la Central (recomendado)
-
-[Central](https://github.com/K0W415KI/Central-Android) es otra app para un **celular viejo que queda enchufado en casa**. Desde afuera, por Tailscale, le pedís que encienda la PC y te pase el estado del Monitor. Funciona aunque tu proveedor use CGNAT y sin abrir puertos.
-
-1. En el celular viejo: Tailscale + Central, con tus PC cargadas (escaneando el código del Monitor).
-2. En la Central: *Vincular un celular*. En Wake on LAN: ícono de QR y escaneá ese código.
-3. Las PC de la Central quedan asociadas (por MAC) o se agregan. En casa se sigue usando el camino directo; si no llega, la app le pregunta a la Central.
-
-Tu celular también necesita Tailscale para llegar a la Central desde afuera.
-
-**Administrar la Central desde WOL:** con la Central vinculada aparece un ícono en la barra de arriba. Entrás con el usuario y la contraseña del panel de la Central (no alcanza con la clave del vínculo) y desde ahí ves su salud, agregás, editás o quitás equipos (también escaneando el código del Monitor), das de alta las cámaras (con su usuario y contraseña, que la app Cámaras recibe sola), ves y revocás los celulares vinculados, mostrás el código para vincular una versión vieja, controlás las actualizaciones de la Central, ves los últimos accesos y cambiás tu contraseña.
-
-| Entrar | Administrar |
-|---|---|
-| ![](screenshots/9_central_entrar.png) | ![](screenshots/10_central_admin.png) |
-
-### Desde fuera de casa: sin Central
-
-En *Opciones avanzadas* poné tu IP pública/DDNS y redirigí en el router un puerto UDP al broadcast de la LAN (no todos los routers lo permiten). Alternativa más confiable: una VPN (Tailscale/WireGuard) hacia un equipo siempre encendido de tu red.
+Con el [Monitor del sistema](https://github.com/K0W415KI/monitor-sistema) en la PC (*Ajustes › Privacidad › Celular › Activar*), escaneá su código desde Umbral o desde la administración de la Central.
 
 ## Compilar
 
 ```bash
-./gradlew assembleRelease          # APK en app/build/outputs/apk/release/
-./gradlew testDebugUnitTest        # tests + capturas (Roborazzi) en screenshots/
+./gradlew testDebugUnitTest          # tests + capturas (Roborazzi) en screenshots/
+./gradlew assembleRelease            # APK en app/build/outputs/apk/release/
 ```
 
-Requiere JDK 17+ y Android SDK 35.
+JDK 17 y Android SDK 35. Para firmar, la propiedad `wolFirma` en `~/.gradle/gradle.properties` apunta a un `.properties` con el keystore (nunca va al repositorio).
 
-## Estructura
-
-| Archivo | Qué hace |
+| Módulo / archivo | Qué hace |
 |---|---|
-| `WakeOnLan.kt` | Arma y envía el magic packet, calcula el broadcast, chequea estado por TCP |
-| `Discovery.kt` | Escaneo de la subred: consultas NetBIOS NBSTAT + sondeo de puertos |
-| `HomeScreen.kt` | Lista de equipos, botón de encendido, indicador de estado |
-| `Monitor.kt` / `MonitorSheet.kt` | Vínculo con Monitor del sistema (QR, API) y pantalla de detalle con el gráfico |
-| `EditorSheet.kt` / `DiscoverySheet.kt` | Paneles para agregar/editar y buscar equipos |
-| `BuscarCentral.kt` | Vínculo automático: encuentra la Central en el Wi-Fi (NSD) y se vincula por Tailscale |
-| `Central.kt` / `CentralAdmin.kt` / `CentralAdminScreen.kt` | Vínculo con la Central y módulo nativo para administrarla |
-| `Updates.kt` | Busca versiones nuevas en GitHub Releases, baja el APK y abre el instalador |
-| `ui/Theme.kt` | Sistema de diseño: colores, tipografía, formas |
+| `app/…/Umbral.kt` | Pestañas, vínculo único con la Central, avisos y paso a clave de miembro |
+| `app/…/CasaScreen.kt` | Grupo de la casa: miembros, presencia, administradores |
+| `app/…/Avisos.kt` · `Presencia.kt` | Notificaciones y aviso de presencia cada 15 min (WorkManager) |
+| `app/…/Central.kt` · `CentralAdmin*.kt` | Cliente de la Central y administración nativa (equipos, cámaras, red, actualizaciones) |
+| `app/…/WakeOnLan.kt` · `Discovery.kt` · `Monitor.kt` | Encendido, búsqueda en la red (NetBIOS) y Monitor del sistema |
+| `camaras/` | Módulo de cámaras: video RTSP (Media3), PTZ ONVIF, pasarela de la Central |
 
-## Licencias
+## English
 
-La tipografía Plus Jakarta Sans se distribuye bajo SIL Open Font License 1.1 (`FONT-LICENSE-OFL.txt`).
+**Umbral** ("threshold") is a self-hosted Android app to wake your PCs, watch your cameras (Thingino, Dahua/Imou; RTSP + ONVIF PTZ), see who's home and get notifications — with no cloud. An old phone left at home runs [Umbral Central](https://github.com/K0W415KI/Umbral-Central) as a hub, reached from anywhere through Tailscale (works behind CGNAT, no port forwarding). UI in Spanish.
+
+## Licencia
+
+[Apache 2.0](LICENSE). La tipografía Plus Jakarta Sans se distribuye bajo SIL Open Font License 1.1 (`FONT-LICENSE-OFL.txt`).

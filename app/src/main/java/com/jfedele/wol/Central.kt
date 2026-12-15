@@ -13,10 +13,17 @@ import java.net.URLDecoder
  * Vínculo con la app «Central», un celular que queda en casa: desde afuera (por Tailscale) enciende las PC
  * y consulta su Monitor del sistema.
  * @param hosts Direcciones de la Central en el orden en que se prueban (la que respondió última va primero).
+ * @param pasarela Puerto de la pasarela de video de las cámaras.
  */
-data class CentralLink(val name: String, val hosts: List<String>, val port: Int, val key: String) {
+data class CentralLink(
+    val name: String,
+    val hosts: List<String>,
+    val port: Int,
+    val key: String,
+    val pasarela: Int = Central.DEFAULT_PASARELA,
+) {
     fun toJson(): JSONObject = JSONObject()
-        .put("name", name).put("hosts", JSONArray(hosts)).put("port", port).put("key", key)
+        .put("name", name).put("hosts", JSONArray(hosts)).put("port", port).put("key", key).put("pasarela", pasarela)
 
     companion object {
         fun fromJson(o: JSONObject?): CentralLink? {
@@ -25,7 +32,10 @@ data class CentralLink(val name: String, val hosts: List<String>, val port: Int,
             val hosts = (0 until arr.length()).map { arr.getString(it) }.filter { it.isNotBlank() }
             val key = o.optString("key", "")
             if (hosts.isEmpty() || key.isBlank()) return null
-            return CentralLink(o.optString("name", "Central"), hosts, o.optInt("port", Central.DEFAULT_PORT), key)
+            return CentralLink(
+                o.optString("name", "Central"), hosts, o.optInt("port", Central.DEFAULT_PORT), key,
+                o.optInt("pasarela", Central.DEFAULT_PASARELA),
+            )
         }
     }
 }
@@ -42,11 +52,40 @@ sealed interface CentralResult<out T> {
     data object Unauthorized : CentralResult<Nothing>
     /** Ninguna dirección respondió (Central apagada, sin Tailscale o sin internet). */
     data object Unreachable : CentralResult<Nothing>
+    /** La Central entendió y dijo que no (403: sin permiso, 409: dejaría la casa sin administrador…). */
+    data class Rejected(val code: Int, val error: String, val detail: String) : CentralResult<Nothing>
 }
+
+/** Un miembro de la casa según la Central. [lugar]: "casa", "afuera" o null si no se sabe. */
+data class Miembro(
+    val id: String,
+    val nombre: String,
+    val modelo: String,
+    val admin: Boolean,
+    val lugar: String?,
+    val ultimo: Long,
+)
+
+/** El grupo de la casa: quién soy yo en él, si administro y todos los miembros. */
+data class Grupo(val yo: String?, val administro: Boolean, val miembros: List<Miembro>)
 
 object Central {
     const val DEFAULT_PORT = 47812
+    const val DEFAULT_PASARELA = 47813
     private const val TIMEOUT_MS = 3500
+
+    /**
+     * Si el celular está en un Wi-Fi (lo actualiza la app). En un Wi-Fi se prueban primero las direcciones de la red
+     * local: si la Central contesta por ahí, el celular está en casa. Fuera de un Wi-Fi, primero Tailscale.
+     */
+    @Volatile var enWifi: Boolean = false
+
+    /** Orden en que se prueban las direcciones: el de [link] (la última que respondió primero), salvo el criterio de [enWifi]. */
+    fun orden(link: CentralLink, wifi: Boolean = enWifi): List<String> =
+        link.hosts.sortedBy { if (BuscarCentral.esTailscale(it) == wifi) 1 else 0 }
+
+    /** Lo que se le dice a la Central sobre dónde está el celular, según por dónde se le llega. */
+    fun lugar(host: String): String = if (BuscarCentral.esTailscale(host)) "afuera" else "casa"
 
     /** QR de la Central: `wolcentral://vincular?v=1&n=<nombre>&h=<ip,ip>&p=<puerto>&k=<clave>`. */
     fun parseLink(raw: String): CentralLink? {
@@ -76,6 +115,19 @@ object Central {
         }
     }
 
+    fun parseGrupo(json: String): Grupo {
+        val o = JSONObject(json)
+        val a = o.optJSONArray("miembros") ?: JSONArray()
+        val miembros = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { parseMiembro(it) }
+        return Grupo(if (o.isNull("yo")) null else o.optString("yo"), o.optBoolean("administro"), miembros)
+    }
+
+    fun parseMiembro(m: JSONObject) = Miembro(
+        id = m.getString("id"), nombre = m.optString("nombre"), modelo = m.optString("modelo"),
+        admin = m.optBoolean("admin"), lugar = m.optString("lugar").takeIf { it == "casa" || it == "afuera" },
+        ultimo = m.optLong("ultimo"),
+    )
+
     fun parseDetail(json: String): CentralDetail {
         val o = JSONObject(json)
         return CentralDetail(
@@ -94,10 +146,36 @@ object Central {
     suspend fun wake(link: CentralLink, id: String): CentralResult<Unit> =
         request(link, "POST", "/api/v1/equipos/$id/encender") { }
 
+    suspend fun grupo(link: CentralLink): CentralResult<Grupo> =
+        request(link, "GET", "/api/v1/grupo") { parseGrupo(it) }
+
+    suspend fun miNombre(link: CentralLink, nombre: String): CentralResult<Miembro> =
+        request(link, "PUT", "/api/v1/grupo/yo", JSONObject().put("nombre", nombre).toString()) { parseMiembro(JSONObject(it)) }
+
+    suspend fun cambiarMiembro(link: CentralLink, id: String, nombre: String? = null, admin: Boolean? = null): CentralResult<Miembro> {
+        val o = JSONObject()
+        nombre?.let { o.put("nombre", it) }
+        admin?.let { o.put("admin", it) }
+        return request(link, "PUT", "/api/v1/grupo/$id", o.toString()) { parseMiembro(JSONObject(it)) }
+    }
+
+    suspend fun sacarMiembro(link: CentralLink, id: String): CentralResult<Unit> =
+        request(link, "DELETE", "/api/v1/grupo/$id") { }
+
+    /** Novedades posteriores a [desde] para los avisos: el último número que tiene la Central y la lista. */
+    suspend fun novedades(link: CentralLink, desde: Long): CentralResult<Pair<Long, List<NovedadCentral>>> =
+        request(link, "GET", "/api/v1/novedades/$desde") { Avisos.parse(it) }
+
+    /** Las cámaras (con direcciones y credenciales, si la clave es de un miembro). El texto tal cual, para el módulo. */
+    suspend fun camaras(link: CentralLink): CentralResult<String> =
+        request(link, "GET", "/api/v1/camaras") { it }
+
     /** Prueba cada dirección de la Central. Nunca tira excepción. */
-    private suspend fun <T> request(link: CentralLink, method: String, path: String, parse: (String) -> T): CentralResult<T> =
+    private suspend fun <T> request(
+        link: CentralLink, method: String, path: String, body: String? = null, parse: (String) -> T,
+    ): CentralResult<T> =
         withContext(Dispatchers.IO) {
-            for (host in link.hosts) {
+            for (host in orden(link)) {
                 val url = runCatching { URL("http", host, link.port, path) }.getOrNull() ?: continue
                 val conn = runCatching { url.openConnection() as HttpURLConnection }.getOrNull() ?: continue
                 try {
@@ -107,13 +185,26 @@ object Central {
                     conn.requestMethod = method
                     conn.setRequestProperty("Authorization", "Bearer ${link.key}")
                     conn.setRequestProperty("Accept", "application/json")
-                    if (method == "POST") { conn.doOutput = true; conn.setFixedLengthStreamingMode(0); conn.outputStream.close() }
-                    when (conn.responseCode) {
+                    conn.setRequestProperty("X-Central-Lugar", lugar(host))
+                    if (body != null) {
+                        val bytes = body.toByteArray(Charsets.UTF_8)
+                        conn.doOutput = true
+                        conn.setRequestProperty("Content-Type", "application/json")
+                        conn.setFixedLengthStreamingMode(bytes.size)
+                        conn.outputStream.use { it.write(bytes) }
+                    } else if (method == "POST") {
+                        conn.doOutput = true; conn.setFixedLengthStreamingMode(0); conn.outputStream.close()
+                    }
+                    when (val code = conn.responseCode) {
                         200, 202 -> {
-                            val body = conn.inputStream.bufferedReader().use { it.readText() }
-                            return@withContext CentralResult.Ok(parse(body), host)
+                            val text = conn.inputStream.bufferedReader().use { it.readText() }
+                            return@withContext CentralResult.Ok(parse(text), host)
                         }
                         401 -> return@withContext CentralResult.Unauthorized
+                        400, 403, 409 -> {
+                            val e = runCatching { JSONObject(conn.errorStream.bufferedReader().use { it.readText() }) }.getOrNull()
+                            return@withContext CentralResult.Rejected(code, e?.optString("error").orEmpty(), e?.optString("detalle").orEmpty())
+                        }
                         else -> continue
                     }
                 } catch (_: Exception) {
