@@ -16,6 +16,8 @@ CamarasPantalla(fuente = object : FuenteCamaras {
 - Guarda la calidad elegida y una copia de las últimas cámaras, **cifrada** con el Android Keystore. Así, si la Central no responde, en casa se siguen viendo.
 - Los reproductores viven en la composición: al salir de la pantalla se liberan y no queda video bajando de fondo.
 
+`CamarasPantalla(fuente, modifier, onPantallaCompleta = { completa -> … })` avisa al entrar y al salir de pantalla completa, para esconder la barra de pestañas.
+
 **Requisitos de la Activity** que lo contiene:
 - `android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"`, porque la pantalla completa gira sin recrear la Activity.
 - `android:usesCleartextTraffic="true"`, porque RTSP, ONVIF y la API son HTTP dentro de casa o por Tailscale.
