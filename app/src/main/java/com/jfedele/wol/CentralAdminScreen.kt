@@ -343,7 +343,7 @@ fun CentralAdminScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Image(img, "Código para vincular un celular", Modifier.size(240.dp).clip(MaterialTheme.shapes.medium))
                     Spacer(Modifier.height(12.dp))
-                    Text("En el otro celular, en Wake on LAN, tocá el ícono de QR y escaneá este código.", textAlign = TextAlign.Center)
+                    Text("En el otro celular, en Umbral, tocá el ícono de QR y escaneá este código.", textAlign = TextAlign.Center)
                 }
             },
             confirmButton = { TextButton(onClick = { qr = null }) { Text("Listo") } },
@@ -503,7 +503,7 @@ fun CentralAdminContent(
                     }
                     if (cams.isEmpty()) item {
                         Text(
-                            "Se cargan una sola vez acá y la app Cámaras de cada celular vinculado las ve sola.",
+                            "Se cargan una sola vez acá y todos los de la casa las ven en Cámaras.",
                             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                         )
                     }
@@ -764,8 +764,8 @@ private fun Vinculos(
         Spacer(Modifier.height(12.dp))
     }
     Text(
-        if (dispositivos != null) "Para una versión vieja de Wake on LAN, sin vínculo automático, mostrá el código."
-        else "Para vincular otro celular, mostrá el código y escanealo desde Wake on LAN en ese celular.",
+        if (dispositivos != null) "Para un celular con una versión vieja, sin vínculo automático, mostrá el código."
+        else "Para vincular otro celular, mostrá el código y escanealo desde Umbral en ese celular.",
         style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
     )
     Spacer(Modifier.height(12.dp))
@@ -798,7 +798,7 @@ private fun Accesos(accesos: List<AdminAcceso>) = Tarjeta("Últimos accesos") {
     }
 }
 
-private fun nombreApp(app: String) = when (app) { "wol" -> "Wake on LAN"; "camaras" -> "Cámaras"; else -> app }
+private fun nombreApp(app: String) = when (app) { "wol" -> "Umbral"; "camaras" -> "Cámaras (app vieja)"; else -> app }
 
 /** IPv4 privada (10/8, 172.16/12, 192.168/16), como valida la Central: las cámaras sólo pueden estar en casa. */
 fun ipDeCasa(ip: String): Boolean {

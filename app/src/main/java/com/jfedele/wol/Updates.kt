@@ -72,7 +72,7 @@ object Updates {
     /** Baja el APK a la caché de la app informando el avance (0..1). */
     suspend fun download(ctx: Context, release: Release, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "actualizaciones").apply { deleteRecursively(); mkdirs() }
-        val out = File(dir, "WOL-Android-${release.version}.apk")
+        val out = File(dir, "Umbral-${release.version}.apk")
         val conn = URL(release.apkUrl).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = TIMEOUT_MS
