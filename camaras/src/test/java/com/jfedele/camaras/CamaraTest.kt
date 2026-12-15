@@ -14,6 +14,15 @@ class CamaraTest {
     }
 
     @Test
+    fun `Dahua usa realmonitor con la query`() {
+        val d = cam.copy(usuario = "admin", tipo = Camara.DAHUA)
+        assertEquals("rtsp://admin:p%40ss%3Aw%2Fo%23rd%20%C3%B1@192.0.2.10:554/cam/realmonitor?channel=1&subtype=1", d.urlRtsp(Calidad.LIVIANA))
+        assertEquals("/cam/realmonitor?channel=1&subtype=0", d.rutaRtsp(Calidad.ALTA))
+        // La URI que arma Media3 conserva la query.
+        assertEquals("channel=1&subtype=0", java.net.URI(d.urlRtsp(Calidad.ALTA)).rawQuery)
+    }
+
+    @Test
     fun `IPv6 entre corchetes`() {
         assertEquals("http://[fd7a::1]:80/onvif/ptz_service", cam.copy(host = "fd7a::1").urlOnvif("ptz_service"))
     }

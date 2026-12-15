@@ -52,14 +52,16 @@ object CamarasJson {
             val c = a.getJSONObject(i)
             val host = c.optString("host").takeIf { it.isNotEmpty() } ?: return null
             val id = c.optString("id").takeIf { it.isNotEmpty() } ?: continue
+            val tipo = if (c.optString("tipo") == Camara.DAHUA) Camara.DAHUA else Camara.THINGINO
             lista += Camara(
                 id = id,
                 nombre = c.optString("nombre", "Cámara"),
                 host = host,
-                usuario = c.optString("usuario", "thingino"),
+                usuario = c.optString("usuario").ifEmpty { if (tipo == Camara.DAHUA) "admin" else "thingino" },
                 contrasena = c.optString("contrasena", ""),
                 puertoRtsp = c.optInt("puertoRtsp", 554),
                 puertoOnvif = c.optInt("puertoOnvif", 80),
+                tipo = tipo,
             )
         }
         return lista

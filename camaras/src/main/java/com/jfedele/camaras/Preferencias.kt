@@ -34,6 +34,7 @@ class Preferencias(context: Context) {
                 id = o.getString("id"), nombre = o.optString("nombre", "Cámara"), host = o.getString("host"),
                 usuario = o.optString("usuario", "thingino"), contrasena = o.optString("contrasena", ""),
                 puertoRtsp = o.optInt("puertoRtsp", 554), puertoOnvif = o.optInt("puertoOnvif", 80),
+                tipo = if (o.optString("tipo") == Camara.DAHUA) Camara.DAHUA else Camara.THINGINO,
             )
         }
     }
@@ -44,6 +45,7 @@ class Preferencias(context: Context) {
             a.put(
                 JSONObject().put("id", c.id).put("nombre", c.nombre).put("host", c.host).put("usuario", c.usuario)
                     .put("contrasena", c.contrasena).put("puertoRtsp", c.puertoRtsp).put("puertoOnvif", c.puertoOnvif)
+                    .put("tipo", c.tipo)
             )
         }
         prefs.edit().putString("copia", Boveda.cifrar(a.toString())).apply()
