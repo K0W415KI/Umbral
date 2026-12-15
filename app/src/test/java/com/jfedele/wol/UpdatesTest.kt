@@ -39,4 +39,15 @@ class UpdatesTest {
         assertFalse(Updates.isNewer("1.1.0", "1.1"))
         assertFalse(Updates.isNewer("1.0", "1.1"))
     }
+
+    @Test fun sinApiUsaLaRedireccionDeLaPaginaWeb() {
+        val r = Updates.releaseFromWeb("https://github.com/K0W415KI/Umbral/releases/tag/v2.2.2")!!
+        assertEquals("2.2.2", r.version)
+        assertEquals("https://github.com/K0W415KI/Umbral/releases/download/v2.2.2/Umbral-2.2.2.apk", r.apkUrl)
+        assertEquals(0L, r.size)                                                   // se toma el de la descarga
+        assertEquals("1.10", Updates.versionFromLocation("/K0W415KI/Umbral/releases/tag/v1.10?x=1"))
+        assertNull(Updates.versionFromLocation("https://github.com/K0W415KI/Umbral/releases"))   // sin releases
+        assertNull(Updates.versionFromLocation("https://github.com/K0W415KI/Umbral/releases/tag/beta"))
+        assertNull(Updates.versionFromLocation(null))
+    }
 }

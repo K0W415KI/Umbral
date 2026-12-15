@@ -19,8 +19,29 @@ data class Release(val version: String, val apkUrl: String, val size: Long, val 
  * firmado con la misma clave que la versión instalada.
  */
 object Updates {
-    private const val LATEST = "https://api.github.com/repos/K0W415KI/Umbral/releases/latest"
+    private const val REPO = "K0W415KI/Umbral"
+    private const val LATEST = "https://api.github.com/repos/$REPO/releases/latest"
+    /** Página web del último release: redirige a `…/releases/tag/vX.Y.Z` y no cuenta para el límite de la API. */
+    private const val WEB_LATEST = "https://github.com/$REPO/releases/latest"
     private const val TIMEOUT_MS = 8000
+
+    /** Nombre del APK en cada release (así se publican desde la 2.2.1). */
+    fun apkName(version: String) = "Umbral-$version.apk"
+
+    /**
+     * Versión a partir de la redirección de la página web (`Location: …/releases/tag/v2.2.2`). Null si no es una
+     * etiqueta de versión.
+     */
+    fun versionFromLocation(location: String?): String? {
+        val tag = location?.substringAfter("/releases/tag/", "")?.substringBefore('?')?.substringBefore('#').orEmpty()
+        val v = java.net.URLDecoder.decode(tag, "UTF-8").trim().removePrefix("v").removePrefix("V")
+        return v.takeIf { it.isNotEmpty() && it.first().isDigit() && it.all { c -> c.isDigit() || c == '.' } }
+    }
+
+    /** El release armado desde la página web: sin notas ni tamaño (se toma el de la descarga). */
+    fun releaseFromWeb(location: String?): Release? = versionFromLocation(location)?.let { v ->
+        Release(v, "https://github.com/$REPO/releases/download/v$v/${apkName(v)}", 0L, "")
+    }
 
     /** Lee la respuesta de `releases/latest`. Null si no es un release con APK. */
     fun parseRelease(json: String): Release? {
@@ -52,21 +73,41 @@ object Updates {
     fun currentVersion(ctx: Context): String =
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "0"
 
-    /** El último release si es más nuevo que el instalado. Nunca tira excepción (sin red devuelve null). */
+    /**
+     * El último release si es más nuevo que el instalado. Primero la API (trae notas y tamaño); si no contesta 200
+     * (por ejemplo, 403/429 porque la casa agotó las 60 consultas por hora que GitHub permite sin autenticar), la
+     * página web, que no tiene ese límite. Nunca tira excepción (sin red devuelve null).
+     */
     suspend fun check(ctx: Context): Release? = withContext(Dispatchers.IO) {
-        runCatching {
-            val conn = URL(LATEST).openConnection() as HttpURLConnection
-            try {
-                conn.connectTimeout = TIMEOUT_MS
-                conn.readTimeout = TIMEOUT_MS
-                conn.setRequestProperty("Accept", "application/vnd.github+json")
-                if (conn.responseCode != 200) return@runCatching null
-                val r = parseRelease(conn.inputStream.bufferedReader().use { it.readText() })
-                r?.takeIf { isNewer(it.version, currentVersion(ctx)) }
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
+        val r = runCatching { fromApi() }.getOrNull() ?: runCatching { fromWeb() }.getOrNull()
+        r?.takeIf { isNewer(it.version, currentVersion(ctx)) }
+    }
+
+    private fun fromApi(): Release? {
+        val conn = URL(LATEST).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = TIMEOUT_MS
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            if (conn.responseCode != 200) return null
+            return parseRelease(conn.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun fromWeb(): Release? {
+        val conn = URL(WEB_LATEST).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = TIMEOUT_MS
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "HEAD"
+            if (conn.responseCode !in 300..399) return null
+            return releaseFromWeb(conn.getHeaderField("Location"))
+        } finally {
+            conn.disconnect()
+        }
     }
 
     /** Baja el APK a la caché de la app informando el avance (0..1). */
