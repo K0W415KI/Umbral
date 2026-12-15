@@ -796,7 +796,7 @@ private fun CamaraDialog(
                 OutlinedTextField(nombre, { nombre = it.take(60) }, label = { Text("Nombre") }, singleLine = true)
                 OutlinedTextField(
                     host, { host = it }, label = { Text("IP en casa") }, singleLine = true, isError = host.isNotBlank() && !ipOk,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("Por ejemplo 192.168.0.80") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("Por ejemplo 192.168.0.70") },
                 )
                 OutlinedTextField(
                     usuario, { usuario = it.take(64) }, label = { Text("Usuario de la cámara") }, singleLine = true,

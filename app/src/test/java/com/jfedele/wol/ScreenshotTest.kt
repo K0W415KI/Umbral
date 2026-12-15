@@ -64,21 +64,21 @@ class ScreenshotTest {
         val now = System.currentTimeMillis()
         CentralAdminContent(
             AdminUi(
-                sesion = true, usuario = "jonatan",
+                sesion = true, usuario = "ana",
                 info = AdminInfo(
-                    "SM-A055M", "14", "1.0", 47812, listOf("100.82.129.79", "192.168.0.81"), now - 3_600_000,
+                    "SM-A055M", "14", "1.0", 47812, listOf("100.64.0.10", "192.168.0.60"), now - 3_600_000,
                     AdminBateria(80, true, 31.5, "buena"),
                     AdminSalud(true, true, true, -42, true, now - 7_200_000),
                     listOf(
-                        AdminAcceso(now - 60_000, "100.90.246.2", true, "GET", "/api/v1/equipos/pc", false),
-                        AdminAcceso(now - 75_000, "100.90.246.2", true, "POST", "/api/v1/equipos/pc/encender", false),
+                        AdminAcceso(now - 60_000, "100.64.0.20", true, "GET", "/api/v1/equipos/pc", false),
+                        AdminAcceso(now - 75_000, "100.64.0.20", true, "POST", "/api/v1/equipos/pc/encender", false),
                     ),
                 ),
                 equipos = listOf(
-                    AdminEquipo("pc", "DESKTOP-65278U8", "94:DE:80:6B:62:9D", "192.168.0.4", 3389, true),
+                    AdminEquipo("pc", "PC-ESCRITORIO", "02:1A:2B:3C:4D:5E", "192.168.0.50", 3389, true),
                     AdminEquipo("nb", "Notebook", "A4:BB:6D:12:90:EE", "192.168.0.20", 3389, false),
                 ),
-                camaras = listOf(AdminCamara("frente-a1b2", "Frente", "192.168.0.80", 554, 80, "admin", true)),
+                camaras = listOf(AdminCamara("frente-a1b2", "Frente", "192.168.0.70", 554, 80, "admin", true)),
                 dispositivos = listOf(
                     AdminDispositivo("d1", "motorola moto edge 60", "wol", now - 7_200_000, now - 60_000),
                     AdminDispositivo("d2", "motorola moto edge 60", "camaras", now - 3_600_000, now - 120_000),

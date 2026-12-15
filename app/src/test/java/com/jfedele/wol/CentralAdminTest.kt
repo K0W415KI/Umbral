@@ -20,7 +20,7 @@ class CentralAdminTest {
     private lateinit var srv: ServerSocket
     private val pedidos = mutableListOf<String>()
     private val equipos = mutableListOf(
-        JSONObject("""{"id":"pc","nombre":"DESKTOP","mac":"94:DE:80:6B:62:9D","ip":"192.168.0.4","puerto":3389,"monitor":{"direcciones":["192.168.0.4"],"puerto":47811}}"""),
+        JSONObject("""{"id":"pc","nombre":"DESKTOP","mac":"02:1A:2B:3C:4D:5E","ip":"192.168.0.50","puerto":3389,"monitor":{"direcciones":["192.168.0.50"],"puerto":47811}}"""),
     )
 
     /** Central falsa: un HTTP mínimo con ServerSocket (el HttpServer de Java no está en las pruebas de Android). */
@@ -30,8 +30,8 @@ class CentralAdminTest {
             ruta == "/api/v1/sesion" && metodo == "GET" -> 200 to JSONObject().put("hayUsuario", true)
             ruta == "/api/v1/sesion" -> {
                 val o = JSONObject(cuerpo)
-                if (o.getString("usuario") == "jonatan" && o.getString("contrasena") == "una-clave-larga")
-                    200 to JSONObject().put("token", "tok-1").put("vence", 99L).put("usuario", "jonatan")
+                if (o.getString("usuario") == "ana" && o.getString("contrasena") == "una-clave-larga")
+                    200 to JSONObject().put("token", "tok-1").put("vence", 99L).put("usuario", "ana")
                 else 401 to JSONObject().put("error", "credenciales")
             }
             auth != "Bearer tok-1" -> 401 to JSONObject().put("error", "clave")
@@ -45,7 +45,7 @@ class CentralAdminTest {
                 equipos.removeAll { it.getString("id") == ruta.substringAfterLast('/') }; 200 to JSONObject().put("quitado", true)
             }
             ruta == "/api/v1/admin/vinculo/clave" ->
-                200 to JSONObject().put("enlace", "wolcentral://vincular?v=1&n=moto&h=100.82.129.79%2C192.168.0.81&p=47812&k=clave-nueva-0123456789abcdef")
+                200 to JSONObject().put("enlace", "wolcentral://vincular?v=1&n=moto&h=100.64.0.10%2C192.168.0.60&p=47812&k=clave-nueva-0123456789abcdef")
             else -> 404 to JSONObject().put("error", "no_existe")
         }
     }
@@ -87,8 +87,8 @@ class CentralAdminTest {
 
     @Test fun entraYUsaElTokenNoLaClaveDelVinculo() = runBlocking {
         val c = cliente()
-        assertTrue(c.entrar("jonatan", "otra", false) is AdminResult.Error)
-        val r = c.entrar("jonatan", "una-clave-larga", true)
+        assertTrue(c.entrar("ana", "otra", false) is AdminResult.Error)
+        val r = c.entrar("ana", "una-clave-larga", true)
         assertEquals("tok-1" to 99L, (r as AdminResult.Ok).value)
         val l = (c.equipos() as AdminResult.Ok).value
         assertEquals(1, l.size)
@@ -126,9 +126,9 @@ class CentralAdminTest {
 
     @Test fun leeLaSaludYDetectaProblemas() {
         val i = CentralAdmin.parseInfo(
-            """{"nombre":"SM-A055M","android":"14","version":"1.0","puerto":47812,"direcciones":["192.168.0.81"],
+            """{"nombre":"SM-A055M","android":"14","version":"1.0","puerto":47812,"direcciones":["192.168.0.60"],
                "activaDesde":1,"bateria":{"nivel":80,"enchufada":false,"temperatura":41.5,"salud":"buena"},
-               "accesos":[{"hora":5,"ip":"100.90.246.2","tailscale":true,"metodo":"GET","ruta":"/api/v1/equipos","panel":false}],
+               "accesos":[{"hora":5,"ip":"100.64.0.20","tailscale":true,"metodo":"GET","ruta":"/api/v1/equipos","panel":false}],
                "salud":{"sinRestriccionBateria":true,"tailscale":false,"wifi":true,"senalWifi":-50,"desbloqueado":true,"encendidoDesde":2}}"""
         )
         assertEquals(1, i.accesos.size)
