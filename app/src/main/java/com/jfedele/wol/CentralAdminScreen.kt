@@ -259,18 +259,16 @@ fun CentralAdminScreen(
         val hallada = camaraEncontrada
         CamaraDialog(
             inicial = camaraEditando ?: hallada?.let {
-                AdminCamara(
-                    "", "", it.host, 554, it.puertoOnvif,
-                    if (it.descripcion.contains("thingino", ignoreCase = true)) "thingino" else "", false,
-                )
+                val tipo = it.tipo ?: if (it.descripcion.contains("thingino", ignoreCase = true)) TipoCamara.THINGINO else null
+                AdminCamara("", "", it.host, 554, it.puertoOnvif, tipo?.usuario ?: "", false, tipo ?: TipoCamara.THINGINO)
             },
             nueva = camaraEditando == null,
             error = errorCamara,
             onCancelar = { camaraNueva = false; camaraEditando = null; camaraEncontrada = null },
-            onGuardar = { nombre, host, usuario, contrasena, rtsp, onvif ->
+            onGuardar = { nombre, host, usuario, contrasena, rtsp, onvif, tipo ->
                 val id = camaraEditando?.id ?: CentralAdmin.idCamara(nombre)
                 scope.launch {
-                    when (val r = cliente.guardarCamara(id, nombre, host, usuario, contrasena, rtsp, onvif)) {
+                    when (val r = cliente.guardarCamara(id, nombre, host, usuario, contrasena, rtsp, onvif, tipo)) {
                         is AdminResult.Ok -> {
                             camaraNueva = false; camaraEditando = null; camaraEncontrada = null
                             aviso(
@@ -818,7 +816,7 @@ private fun CamaraAdmin(c: AdminCamara, onEditar: () -> Unit, onQuitar: () -> Un
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(c.nombre, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${c.host} · RTSP ${c.puertoRtsp} · ONVIF ${c.puertoOnvif}", style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant)
+                Text("${c.tipo.nombre} · ${c.host} · RTSP ${c.puertoRtsp}", style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant)
                 Text(
                     if (c.usuario.isBlank()) "Sin usuario" else "Usuario ${c.usuario}" + if (c.tieneContrasena) " · con contraseña" else " · sin contraseña",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
@@ -865,14 +863,16 @@ private fun Encontradas(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CamaraDialog(
     inicial: AdminCamara?,
     nueva: Boolean = inicial == null,
     error: String?,
     onCancelar: () -> Unit,
-    onGuardar: (nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int) -> Unit,
+    onGuardar: (nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int, tipo: TipoCamara) -> Unit,
 ) {
+    var tipo by remember { mutableStateOf(inicial?.tipo ?: TipoCamara.THINGINO) }
     var nombre by remember { mutableStateOf(inicial?.nombre ?: "") }
     var host by remember { mutableStateOf(inicial?.host ?: "") }
     var usuario by remember { mutableStateOf(inicial?.usuario ?: "") }
@@ -886,6 +886,20 @@ private fun CamaraDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(nombre, { nombre = it.take(60) }, label = { Text("Nombre") }, singleLine = true)
+                Text("Marca", style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    TipoCamara.entries.forEachIndexed { i, t ->
+                        SegmentedButton(
+                            selected = tipo == t,
+                            onClick = {
+                                // El usuario por defecto sigue a la marca mientras no se haya escrito otro.
+                                if (usuario.isBlank() || usuario == tipo.usuario) usuario = t.usuario
+                                tipo = t
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(i, TipoCamara.entries.size),
+                        ) { Text(t.nombre) }
+                    }
+                }
                 OutlinedTextField(
                     host, { host = it }, label = { Text("IP en casa") }, singleLine = true, isError = host.isNotBlank() && !ipOk,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), supportingText = { Text("Por ejemplo 192.168.0.70") },
@@ -916,7 +930,7 @@ private fun CamaraDialog(
             TextButton(enabled = nombre.isNotBlank() && ipOk, onClick = {
                 onGuardar(
                     nombre.trim(), host.trim(), usuario.trim(), contrasena,
-                    rtsp.toIntOrNull()?.takeIf { it in 1..65535 } ?: 554, onvif.toIntOrNull()?.takeIf { it in 1..65535 } ?: 80,
+                    rtsp.toIntOrNull()?.takeIf { it in 1..65535 } ?: 554, onvif.toIntOrNull()?.takeIf { it in 1..65535 } ?: 80, tipo,
                 )
             }) { Text("Guardar") }
         },

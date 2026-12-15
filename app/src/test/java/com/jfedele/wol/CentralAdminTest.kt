@@ -151,4 +151,16 @@ class CentralAdminTest {
         assertEquals("Cámara", b.camaras[1].descripcion)              // sólo contestó el 554: no se sabe qué es
         assertNull(CentralAdmin.parseBusqueda("""{"buscando":true,"ultimaBusqueda":null}""").ultimaBusqueda)
     }
+
+    @Test fun leeLaMarcaDeCadaCamara() {
+        val c = CentralAdmin.parseCamaras(
+            """{"camaras":[{"id":"a","nombre":"Frente","host":"192.0.2.70","tipo":"dahua"},{"id":"b","nombre":"Patio","host":"192.0.2.71"}]}""",
+        )
+        assertEquals(TipoCamara.DAHUA, c[0].tipo)
+        assertEquals(TipoCamara.THINGINO, c[1].tipo)                  // sin el campo (Central anterior): Thingino
+        val b = CentralAdmin.parseBusqueda("""{"buscando":false,"camaras":[{"id":"x","host":"192.0.2.62","tipo":"dahua"},{"id":"y","host":"192.0.2.63","tipo":null}]}""")
+        assertEquals(TipoCamara.DAHUA, b.camaras[0].tipo)
+        assertNull(b.camaras[1].tipo)
+        assertEquals("admin", TipoCamara.DAHUA.usuario)
+    }
 }
