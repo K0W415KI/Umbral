@@ -94,6 +94,10 @@ class ScreenshotTest {
                     AdminEquipo("nb", "Notebook", "A4:BB:6D:12:90:EE", "192.168.0.20", 3389, false),
                 ),
                 camaras = listOf(AdminCamara("frente-a1b2", "Frente", "192.168.0.70", 554, 80, "admin", true)),
+                busqueda = AdminBusqueda(
+                    false, now - 3_600_000,
+                    listOf(AdminEncontrada("2419d68a", "192.168.0.71", 80, "Thingino", "T31", now - 3_600_000, now - 3_600_000)),
+                ),
                 dispositivos = listOf(
                     AdminDispositivo("d1", "motorola moto edge 60", "wol", now - 7_200_000, now - 60_000),
                     AdminDispositivo("d2", "motorola moto edge 60", "camaras", now - 3_600_000, now - 120_000),

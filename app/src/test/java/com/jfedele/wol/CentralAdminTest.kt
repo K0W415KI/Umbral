@@ -137,4 +137,18 @@ class CentralAdminTest {
         assertTrue(p.any { it.second.contains("desenchufada") })
         assertTrue(p.any { it.second.contains("41,5") || it.second.contains("41.5") })
     }
+
+    @Test fun leeLasCamarasEncontradas() {
+        val b = CentralAdmin.parseBusqueda(
+            """{"buscando":false,"ultimaBusqueda":5,"camaras":[
+                {"id":"u1","host":"192.0.2.71","puertoOnvif":8080,"fabricante":"Thingino","modelo":"T31","primeraVez":1,"ultimaVez":2},
+                {"id":"ip-192-0-2-9","host":"192.0.2.9","puertoOnvif":80,"fabricante":"","modelo":"","primeraVez":1,"ultimaVez":2}]}""",
+        )
+        assertFalse(b.buscando)
+        assertEquals(5L, b.ultimaBusqueda)
+        assertEquals(8080, b.camaras[0].puertoOnvif)
+        assertEquals("Thingino T31", b.camaras[0].descripcion)
+        assertEquals("Cámara", b.camaras[1].descripcion)              // sólo contestó el 554: no se sabe qué es
+        assertNull(CentralAdmin.parseBusqueda("""{"buscando":true,"ultimaBusqueda":null}""").ultimaBusqueda)
+    }
 }

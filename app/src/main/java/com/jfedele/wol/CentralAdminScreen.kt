@@ -61,6 +61,8 @@ data class AdminUi(
     /** Null si la Central no tiene cámaras / vínculo automático (versión anterior). */
     val camaras: List<AdminCamara>? = null,
     val dispositivos: List<AdminDispositivo>? = null,
+    /** Cámaras encontradas en la red sin dar de alta (null si la Central no busca: anterior a la 1.4.0). */
+    val busqueda: AdminBusqueda? = null,
 )
 
 /**
@@ -103,6 +105,8 @@ fun CentralAdminScreen(
     var camaraNueva by remember { mutableStateOf(false) }
     var errorCamara by remember { mutableStateOf<String?>(null) }
     var camaraAQuitar by remember { mutableStateOf<AdminCamara?>(null) }
+    /** Cámara encontrada en la red que se está agregando (rellena IP y puerto ONVIF). */
+    var camaraEncontrada by remember { mutableStateOf<AdminEncontrada?>(null) }
     var aRevocar by remember { mutableStateOf<AdminDispositivo?>(null) }
 
     BackHandler(onBack = onClose)
@@ -132,10 +136,26 @@ fun CentralAdminScreen(
         val act = (cliente.actualizacion() as? AdminResult.Ok)?.value
         val cams = (cliente.camaras() as? AdminResult.Ok)?.value
         val disp = (cliente.dispositivos() as? AdminResult.Ok)?.value
+        val busq = (cliente.encontradas() as? AdminResult.Ok)?.value
         ui = ui.copy(
             sesion = true, info = info, equipos = equipos, usuario = usuario, actualizacion = act,
-            camaras = cams, dispositivos = disp, cargando = false, sinConexion = false,
+            camaras = cams, dispositivos = disp, busqueda = busq, cargando = false, sinConexion = false,
         )
+    }
+
+    /** Pide una búsqueda y mira cada 2 s hasta que termine (tarda unos 10 s). */
+    fun buscarCamaras() = scope.launch {
+        resolver(cliente.buscarCamaras()) ?: return@launch
+        ui = ui.copy(busqueda = (ui.busqueda ?: AdminBusqueda(true, null, emptyList())).copy(buscando = true))
+        repeat(15) {
+            kotlinx.coroutines.delay(2_000)
+            val b = (cliente.encontradas() as? AdminResult.Ok)?.value ?: return@launch
+            ui = ui.copy(busqueda = b)
+            if (!b.buscando) {
+                aviso(if (b.camaras.isEmpty()) "No encontré cámaras nuevas" else "Encontré ${b.camaras.size} " + if (b.camaras.size == 1) "cámara" else "cámaras")
+                return@launch
+            }
+        }
     }
 
     fun conActualizacion(r: AdminResult<AdminActualizacion>) { resolver(r)?.let { ui = ui.copy(actualizacion = it) } }
@@ -208,6 +228,11 @@ fun CentralAdminScreen(
         onEditarCamara = { errorCamara = null; camaraEditando = it },
         onQuitarCamara = { camaraAQuitar = it },
         onRevocar = { aRevocar = it },
+        onBuscarCamaras = { buscarCamaras() },
+        onAgregarEncontrada = { errorCamara = null; camaraEncontrada = it; camaraNueva = true },
+        onIgnorarEncontrada = { e ->
+            scope.launch { resolver(cliente.ignorarCamara(e.id))?.let { aviso("No la voy a mostrar más"); cargar() } }
+        },
         onSalir = {
             scope.launch { cliente.salir(); sinSesion(null) }
         },
@@ -231,15 +256,32 @@ fun CentralAdminScreen(
     }
 
     if (camaraNueva || camaraEditando != null) {
+        val hallada = camaraEncontrada
         CamaraDialog(
-            inicial = camaraEditando,
+            inicial = camaraEditando ?: hallada?.let {
+                AdminCamara(
+                    "", "", it.host, 554, it.puertoOnvif,
+                    if (it.descripcion.contains("thingino", ignoreCase = true)) "thingino" else "", false,
+                )
+            },
+            nueva = camaraEditando == null,
             error = errorCamara,
-            onCancelar = { camaraNueva = false; camaraEditando = null },
+            onCancelar = { camaraNueva = false; camaraEditando = null; camaraEncontrada = null },
             onGuardar = { nombre, host, usuario, contrasena, rtsp, onvif ->
                 val id = camaraEditando?.id ?: CentralAdmin.idCamara(nombre)
                 scope.launch {
                     when (val r = cliente.guardarCamara(id, nombre, host, usuario, contrasena, rtsp, onvif)) {
-                        is AdminResult.Ok -> { camaraNueva = false; camaraEditando = null; aviso("$nombre quedó guardada"); cargar() }
+                        is AdminResult.Ok -> {
+                            camaraNueva = false; camaraEditando = null; camaraEncontrada = null
+                            aviso(
+                                when (r.value) {
+                                    true -> "$nombre quedó guardada: usuario y contraseña comprobados"
+                                    false -> "$nombre quedó guardada, pero no contestó: ¿está prendida?"
+                                    null -> "$nombre quedó guardada"
+                                },
+                            )
+                            cargar()
+                        }
                         is AdminResult.Error -> errorCamara = r.detalle
                         else -> resolver(r)
                     }
@@ -380,6 +422,9 @@ fun CentralAdminContent(
     onEditarCamara: (AdminCamara) -> Unit = {},
     onQuitarCamara: (AdminCamara) -> Unit = {},
     onRevocar: (AdminDispositivo) -> Unit = {},
+    onBuscarCamaras: () -> Unit = {},
+    onAgregarEncontrada: (AdminEncontrada) -> Unit = {},
+    onIgnorarEncontrada: (AdminEncontrada) -> Unit = {},
     onSalir: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
@@ -463,6 +508,7 @@ fun CentralAdminContent(
                         )
                     }
                     items(cams, key = { "cam-" + it.id }) { c -> CamaraAdmin(c, { onEditarCamara(c) }, { onQuitarCamara(c) }) }
+                    ui.busqueda?.let { b -> item(key = "encontradas") { Encontradas(b, onBuscarCamaras, onAgregarEncontrada, onIgnorarEncontrada) } }
                 }
                 ui.info?.let { info ->
                     item(key = "celular") { EsteCelular(info) }
@@ -783,9 +829,46 @@ private fun CamaraAdmin(c: AdminCamara, onEditar: () -> Unit, onQuitar: () -> Un
     }
 }
 
+/** Cámaras que la Central encontró sola en la red: se agregan con su usuario y contraseña, o se ignoran. */
+@Composable
+private fun Encontradas(
+    b: AdminBusqueda,
+    onBuscar: () -> Unit,
+    onAgregar: (AdminEncontrada) -> Unit,
+    onIgnorar: (AdminEncontrada) -> Unit,
+) = Tarjeta("Encontradas en la red") {
+    val cs = MaterialTheme.colorScheme
+    Text(
+        when {
+            b.buscando -> "Buscando cámaras en el Wi-Fi de casa…"
+            b.camaras.isNotEmpty() -> "Están en tu red pero todavía nadie las ve. Agregalas con su usuario y contraseña."
+            b.ultimaBusqueda != null -> "No hay cámaras nuevas. Última búsqueda: ${fecha(b.ultimaBusqueda)}. Busca sola una vez por día."
+            else -> "La Central busca cámaras una vez por día. También podés buscar ahora."
+        },
+        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+    )
+    if (b.buscando) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
+    b.camaras.forEach { e ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Videocam, null, tint = cs.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.descripcion, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(e.host, style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant)
+            }
+            TextButton(onClick = { onIgnorar(e) }) { Text("Ignorar") }
+            FilledTonalButton(onClick = { onAgregar(e) }) { Text("Agregar") }
+        }
+    }
+    OutlinedButton(onClick = onBuscar, enabled = !b.buscando, modifier = Modifier.heightIn(min = 48.dp)) {
+        Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Buscar ahora")
+    }
+}
+
 @Composable
 private fun CamaraDialog(
     inicial: AdminCamara?,
+    nueva: Boolean = inicial == null,
     error: String?,
     onCancelar: () -> Unit,
     onGuardar: (nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int) -> Unit,
@@ -799,7 +882,7 @@ private fun CamaraDialog(
     val ipOk = ipDeCasa(host)
     AlertDialog(
         onDismissRequest = onCancelar,
-        title = { Text(if (inicial == null) "Nueva cámara" else "Editar ${inicial.nombre}") },
+        title = { Text(if (nueva) "Nueva cámara" else "Editar ${inicial?.nombre}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(nombre, { nombre = it.take(60) }, label = { Text("Nombre") }, singleLine = true)
