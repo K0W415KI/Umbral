@@ -54,7 +54,7 @@ El celular consulta `http://<ip>:47811/api/v1/estado` con la clave del código. 
 
 Tu celular también necesita Tailscale para llegar a la Central desde afuera.
 
-**Administrar la Central desde WOL:** con la Central vinculada aparece un ícono en la barra de arriba. Entrás con el usuario y la contraseña del panel de la Central (no alcanza con la clave del vínculo) y desde ahí ves su salud, agregás, editás o quitás equipos (también escaneando el código del Monitor), mostrás el código para vincular otro celular, cambiás su clave, ves los últimos accesos y cambiás tu contraseña.
+**Administrar la Central desde WOL:** con la Central vinculada aparece un ícono en la barra de arriba. Entrás con el usuario y la contraseña del panel de la Central (no alcanza con la clave del vínculo) y desde ahí ves su salud, agregás, editás o quitás equipos (también escaneando el código del Monitor), das de alta las cámaras (con su usuario y contraseña, que la app Cámaras recibe sola), ves y revocás los celulares vinculados, mostrás el código para vincular una versión vieja, controlás las actualizaciones de la Central, ves los últimos accesos y cambiás tu contraseña.
 
 | Entrar | Administrar |
 |---|---|
@@ -82,6 +82,7 @@ Requiere JDK 17+ y Android SDK 35.
 | `HomeScreen.kt` | Lista de equipos, botón de encendido, indicador de estado |
 | `Monitor.kt` / `MonitorSheet.kt` | Vínculo con Monitor del sistema (QR, API) y pantalla de detalle con el gráfico |
 | `EditorSheet.kt` / `DiscoverySheet.kt` | Paneles para agregar/editar y buscar equipos |
+| `BuscarCentral.kt` | Vínculo automático: encuentra la Central en el Wi-Fi (NSD) y se vincula por Tailscale |
 | `Central.kt` / `CentralAdmin.kt` / `CentralAdminScreen.kt` | Vínculo con la Central y módulo nativo para administrarla |
 | `Updates.kt` | Busca versiones nuevas en GitHub Releases, baja el APK y abre el instalador |
 | `ui/Theme.kt` | Sistema de diseño: colores, tipografía, formas |

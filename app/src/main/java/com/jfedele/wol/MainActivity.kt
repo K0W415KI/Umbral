@@ -276,6 +276,18 @@ fun WolApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: () -
         }
     }
 
+    // Vínculo automático (Central 1.3.0+): sin Central todavía y en un Wi-Fi, la busca en la red y se vincula sola
+    // por Tailscale. Sin QR. Una vez por apertura.
+    LaunchedEffect(Unit) {
+        if (central != null || WakeOnLan.currentBroadcast(ctx) == null) return@LaunchedEffect
+        when (val r = BuscarCentral.buscarYVincular(ctx)) {
+            is ResultadoVinculo.Ok -> linkCentral(r.link)
+            ResultadoVinculo.SinTailscale -> toast("Encontré la Central en tu Wi-Fi: prendé Tailscale para vincularla sola")
+            is ResultadoVinculo.Error -> toast("No se pudo vincular con la Central: ${r.detalle}")
+            ResultadoVinculo.CentralVieja, null -> Unit
+        }
+    }
+
     fun handleLink(raw: String?) {
         if (raw.isNullOrBlank()) return
         Central.parseLink(raw)?.let { linkCentral(it); return }

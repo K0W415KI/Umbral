@@ -21,6 +21,21 @@ data class AdminSalud(
     val senalWifi: Int?, val desbloqueado: Boolean, val encendidoDesde: Long?,
 )
 
+/** Una cámara dada de alta en la Central. La contraseña nunca viene: sólo si tiene. */
+data class AdminCamara(
+    val id: String, val nombre: String, val host: String, val puertoRtsp: Int, val puertoOnvif: Int,
+    val usuario: String, val tieneContrasena: Boolean,
+)
+
+/** Un celular o app vinculado solo a la Central (Central 1.3.0+). */
+data class AdminDispositivo(val id: String, val nombre: String, val app: String, val creado: Long, val ultimo: Long)
+
+/** Actualizaciones de la Central (se actualiza sola desde GitHub Releases). */
+data class AdminActualizacion(
+    val actual: String, val disponible: String?, val automatica: Boolean,
+    val ultimaRevision: Long?, val estado: String?, val enCurso: Boolean,
+)
+
 data class AdminAcceso(val hora: Long, val ip: String, val tailscale: Boolean, val metodo: String, val ruta: String, val panel: Boolean)
 
 data class AdminInfo(
@@ -110,6 +125,46 @@ class CentralAdmin(
 
     suspend fun salir(): AdminResult<Unit> = pedir("DELETE", "/api/v1/admin/sesion").map { }.also { token = null }
 
+    /** Null dentro del Ok si la Central es anterior a la 1.1 (no tiene actualizaciones). */
+    suspend fun actualizacion(): AdminResult<AdminActualizacion?> =
+        when (val r = pedir("GET", "/api/v1/admin/actualizacion")) {
+            is AdminResult.Error -> if (r.codigo == 404) AdminResult.Ok(null) else r
+            else -> r.map { parseActualizacion(it.texto()) }
+        }
+
+    /** Null dentro del Ok si la Central no tiene cámaras (anterior a la 1.2). */
+    suspend fun camaras(): AdminResult<List<AdminCamara>?> = when (val r = pedir("GET", "/api/v1/admin/camaras")) {
+        is AdminResult.Error -> if (r.codigo == 404) AdminResult.Ok(null) else r
+        else -> r.map { parseCamaras(it.texto()) }
+    }
+
+    /** Alta (id nuevo) o cambio. [contrasena] vacía = conservar la que tiene. */
+    suspend fun guardarCamara(id: String, nombre: String, host: String, usuario: String, contrasena: String, rtsp: Int, onvif: Int): AdminResult<Unit> {
+        val o = JSONObject().put("id", id).put("nombre", nombre).put("host", host).put("usuario", usuario)
+            .put("puertoRtsp", rtsp).put("puertoOnvif", onvif)
+        if (contrasena.isNotEmpty()) o.put("contrasena", contrasena)
+        return pedir("POST", "/api/v1/admin/camaras", o).map { }
+    }
+
+    suspend fun quitarCamara(id: String): AdminResult<Unit> = pedir("DELETE", "/api/v1/admin/camaras/$id").map { }
+
+    /** Null dentro del Ok si la Central es anterior a la 1.3.0 (sin vínculo automático). */
+    suspend fun dispositivos(): AdminResult<List<AdminDispositivo>?> = when (val r = pedir("GET", "/api/v1/admin/dispositivos")) {
+        is AdminResult.Error -> if (r.codigo == 404) AdminResult.Ok(null) else r
+        else -> r.map { parseDispositivos(it.texto()) }
+    }
+
+    suspend fun revocar(id: String): AdminResult<Unit> = pedir("DELETE", "/api/v1/admin/dispositivos/$id").map { }
+
+    suspend fun buscarActualizacion(): AdminResult<AdminActualizacion> =
+        pedir("POST", "/api/v1/admin/actualizacion/buscar").map { parseActualizacion(it.texto()) }
+
+    suspend fun instalarActualizacion(): AdminResult<AdminActualizacion> =
+        pedir("POST", "/api/v1/admin/actualizacion/instalar").map { parseActualizacion(it.texto()) }
+
+    suspend fun actualizarSola(si: Boolean): AdminResult<AdminActualizacion> =
+        pedir("PUT", "/api/v1/admin/actualizacion", JSONObject().put("automatica", si)).map { parseActualizacion(it.texto()) }
+
     // ---- HTTP ----
 
     class Cuerpo(val datos: ByteArray) { fun texto() = String(datos, Charsets.UTF_8) }
@@ -162,6 +217,43 @@ class CentralAdmin(
         }
 
     companion object {
+        fun parseCamaras(json: String): List<AdminCamara> {
+            val a = JSONObject(json).optJSONArray("camaras") ?: return emptyList()
+            return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
+                AdminCamara(
+                    it.getString("id"), it.optString("nombre"), it.optString("host"), it.optInt("puertoRtsp", 554),
+                    it.optInt("puertoOnvif", 80), it.optString("usuario"), it.optBoolean("tieneContrasena"),
+                )
+            }
+        }
+
+        fun parseDispositivos(json: String): List<AdminDispositivo> {
+            val a = JSONObject(json).optJSONArray("dispositivos") ?: return emptyList()
+            return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
+                AdminDispositivo(it.getString("id"), it.optString("nombre"), it.optString("app"), it.optLong("creado"), it.optLong("ultimo"))
+            }
+        }
+
+        /** Id estable a partir del nombre: «Cámara del frente» → «camara-del-frente-x7k2». */
+        fun idCamara(nombre: String): String {
+            val base = java.text.Normalizer.normalize(nombre, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+                .lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifBlank { "camara" }
+            val sufijo = (1..4).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
+            return "$base-$sufijo"
+        }
+
+        fun parseActualizacion(json: String): AdminActualizacion {
+            val o = JSONObject(json)
+            return AdminActualizacion(
+                actual = o.optString("actual"),
+                disponible = if (o.isNull("disponible")) null else o.optString("disponible").ifBlank { null },
+                automatica = o.optBoolean("automatica", true),
+                ultimaRevision = if (o.isNull("ultimaRevision") || !o.has("ultimaRevision")) null else o.optLong("ultimaRevision"),
+                estado = if (o.isNull("estado")) null else o.optString("estado").ifBlank { null },
+                enCurso = o.optBoolean("enCurso"),
+            )
+        }
+
         fun parseEquipo(o: JSONObject) = AdminEquipo(
             id = o.getString("id"), nombre = o.optString("nombre"), mac = o.optString("mac"),
             ip = o.optString("ip"), puerto = o.optInt("puerto", 3389), conMonitor = !o.isNull("monitor") && o.has("monitor"),
