@@ -25,6 +25,18 @@ class FuenteTest {
     }
 
     @Test
+    fun `lee el tipo, con thingino por defecto y admin para Dahua`() {
+        val l = CamarasJson.leer(
+            """{"camaras":[{"id":"a","nombre":"A","host":"192.0.2.11","tipo":"dahua"},
+               {"id":"b","nombre":"B","host":"192.0.2.12","tipo":"otra"}]}"""
+        )!!
+        assertEquals(Camara.DAHUA, l[0].tipo)
+        assertEquals("admin", l[0].usuario)
+        assertEquals(Camara.THINGINO, l[1].tipo)
+        assertEquals("thingino", l[1].usuario)
+    }
+
+    @Test
     fun `sin direcciones (clave vieja o Central vieja) devuelve null`() {
         assertNull(CamarasJson.leer("""{"camaras":[{"id":"frente","nombre":"Frente"}]}"""))
         assertEquals(emptyList<Camara>(), CamarasJson.leer("""{"camaras":[]}"""))

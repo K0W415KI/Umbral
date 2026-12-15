@@ -126,6 +126,11 @@ fun PantallaCamara(
         ColaPtz(onvif, alcance) { e -> alcance.launch { avisos.currentSnackbarData?.dismiss(); avisos.showSnackbar(e.message ?: "No se pudo mover la cámara") } }
     }
     val alEstado: (EstadoVideo) -> Unit = { estado = it; if (it == EstadoVideo.EnVivo) huboImagen = true }
+    // PTZ sólo si la cámara atiende ONVIF. Mientras se pregunta, una Thingino muestra el pad (siempre lo tiene) y una
+    // Dahua no (suele venir con ONVIF apagado): así no aparece y desaparece.
+    var atiendeOnvif by remember(onvif) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(onvif) { atiendeOnvif = onvif.disponible() }
+    val conPtz = atiendeOnvif ?: (camara.tipo != Camara.DAHUA)
 
     PantallaCompleta(completa)
     // Avisa a la app (por ejemplo, para esconder su barra de pestañas) al entrar y al salir de pantalla completa,
@@ -142,7 +147,7 @@ fun PantallaCamara(
     val calidadVista = if (completa) Calidad.ALTA else calidad
 
     if (completa) {
-        VistaCompleta(conexion, calidadVista, reintento, estado, huboImagen, ptz, alEstado,
+        VistaCompleta(conexion, calidadVista, reintento, estado, huboImagen, ptz.takeIf { conPtz }, alEstado,
             onReintentar = { reintento++ }, onSalir = { completa = false })
         return
     }
@@ -207,7 +212,7 @@ fun PantallaCamara(
                         selected = calidad == c,
                         onClick = { calidad = c; ajustes.calidad = c },
                         shape = SegmentedButtonDefaults.itemShape(i, Calidad.entries.size),
-                    ) { Text(if (c == Calidad.ALTA) "Alta · 1080p" else "Liviana") }
+                    ) { Text(if (c == Calidad.LIVIANA) "Liviana" else if (camara.tipo == Camara.DAHUA) "Alta" else "Alta · 1080p") }
                 }
             }
 
@@ -225,22 +230,24 @@ fun PantallaCamara(
                 )
             }
             Spacer(Modifier.height(24.dp))
-            PadPtz(
-                onMover = { p, t -> ptz.enviar { mover(p, t) } },
-                onSoltar = { ptz.enviar { detener() } },
-                onInicio = { ptz.enviar { irAInicio() } },
-                translucido = false,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Mantené apretada una flecha para mover",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (conPtz) {
+                PadPtz(
+                    onMover = { p, t -> ptz.enviar { mover(p, t) } },
+                    onSoltar = { ptz.enviar { detener() } },
+                    onInicio = { ptz.enviar { irAInicio() } },
+                    translucido = false,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Mantené apretada una flecha para mover",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-            Spacer(Modifier.height(24.dp))
-            Presets(onvif) { p -> ptz.enviar { irAPreset(p) } }
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
+                Presets(onvif) { p -> ptz.enviar { irAPreset(p) } }
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
@@ -373,7 +380,8 @@ private fun VistaCompleta(
     reintento: Int,
     estado: EstadoVideo,
     huboImagen: Boolean,
-    ptz: ColaPtz,
+    /** Null: la cámara no tiene PTZ por ONVIF y no se muestra el pad. */
+    ptz: ColaPtz?,
     alEstado: (EstadoVideo) -> Unit,
     onReintentar: () -> Unit,
     onSalir: () -> Unit,
@@ -404,7 +412,7 @@ private fun VistaCompleta(
                         Icon(Icons.Outlined.FullscreenExit, contentDescription = "Salir de pantalla completa", tint = Color.White)
                     }
                 }
-                PadPtz(
+                if (ptz != null) PadPtz(
                     onMover = { p, t -> toque++; ptz.enviar { mover(p, t) } },
                     onSoltar = { toque++; ptz.enviar { detener() } },
                     onInicio = { toque++; ptz.enviar { irAInicio() } },

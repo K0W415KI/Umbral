@@ -34,6 +34,12 @@ class Onvif(private val conexion: Conexion) {
 
     suspend fun irAPreset(preset: Preset) = pedir("ptz_service", OnvifXml.gotoPreset(token(), preset.token))
 
+    /**
+     * Si la cámara atiende ONVIF (la hora no pide credenciales). Las Dahua/Imou suelen venir con ONVIF apagado: ahí no
+     * hay PTZ y la vista no muestra el pad.
+     */
+    suspend fun disponible(): Boolean = runCatching { desfase() }.isSuccess
+
     suspend fun presets(): List<Preset> = OnvifXml.leerPresets(pedir("ptz_service", OnvifXml.getPresets(token())))
 
     private suspend fun token(): String = perfil ?: run {
