@@ -71,6 +71,13 @@ class CasaTest {
         assertEquals("Se conectó hace 2 días", estadoMiembro(m(null, 2 * 24 * 60), ahora))
     }
 
+    /** n1 del re-QA: sin permiso de presencia, «ultimo» llega nulo y se mostraba «Se conectó hace 20803 días». */
+    @Test fun sinPermisoDePresenciaNoInventaUnaFecha() {
+        val sinDatos = m(null, 0).copy(ultimo = 0L)
+        assertEquals("No sabés dónde está", estadoMiembro(sinDatos, ahora))
+        assertEquals(Donde.NO_SE, donde(sinDatos, ahora))
+    }
+
     @Test fun enUnWiFiPruebaPrimeroLaRedDeCasa() {
         val link = CentralLink("Central", listOf("100.64.0.10", "192.168.0.60"), 47812, "k".repeat(20))
         assertEquals(listOf("192.168.0.60", "100.64.0.10"), Central.orden(link, wifi = true))

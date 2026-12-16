@@ -64,8 +64,13 @@ fun haceCuanto(desde: Long, ahora: Long = System.currentTimeMillis()): String {
     }
 }
 
-/** La línea de estado debajo del nombre de cada miembro. */
-fun estadoMiembro(m: Miembro, ahora: Long = System.currentTimeMillis()): String = when (donde(m, ahora)) {
+/**
+ * La línea de estado debajo del nombre de cada miembro. Sin el permiso de ver quién está en casa, la Central no manda
+ * ni el lugar ni cuándo se conectó (`ultimo` llega en 0): no se inventa una fecha.
+ */
+fun estadoMiembro(m: Miembro, ahora: Long = System.currentTimeMillis()): String = if (m.ultimo <= 0L && m.lugar == null) {
+    "No sabés dónde está"
+} else when (donde(m, ahora)) {
     Donde.CASA -> "En casa · ${haceCuanto(m.ultimo, ahora)}"
     Donde.AFUERA -> "Afuera · ${haceCuanto(m.ultimo, ahora)}"
     Donde.NO_SE -> when (m.lugar) {
