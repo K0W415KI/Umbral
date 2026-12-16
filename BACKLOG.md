@@ -15,7 +15,7 @@ Diseño completo en [`docs/invitaciones.md`](docs/invitaciones.md). Requiere el 
 - ✅ **Salir de la casa** por cuenta propia, y recordatorio de dejar de compartir la Central en Tailscale al sacar a alguien.
 - ✅ **Personas con usuario y contraseña:** cada miembro es una persona con varios dispositivos. Entra en un celular nuevo sin pedir otra invitación y recupera la contraseña con un código. Diseño en [`docs/autenticacion.md`](docs/autenticacion.md). Falta el panel web con el usuario de cada administrador (en la Central).
 - ✅ **Huella o rostro al abrir Umbral** (cada persona lo puede apagar) y siempre para administrar; la clave de avisos, que sólo lee novedades, mantiene las notificaciones en segundo plano.
-- ⬜ **Clave completa cifrada con la huella:** hoy la huella bloquea la app, pero la clave completa sigue guardada como antes (en las preferencias de la app). Falta cifrarla con una llave del Keystore que exija biometría fuerte (`setUserAuthenticationRequired`, invalidada al agregar huellas) y liberarla al desbloquear.
+- ✅ **Clave completa cifrada con la huella:** llave RSA del Keystore que sólo se usa 30 segundos después de la huella o el PIN; la de avisos, con otra llave sin requisitos. Si se saca el bloqueo de pantalla, se vuelve a entrar con usuario y contraseña.
 - ⬜ **Probar en celulares reales:** huella en Android 9–10 y 11+, rostro débil y fuerte, avisos con la app bloqueada, invitado desde afuera con su propia cuenta de Tailscale.
 - ⬜ **Invitado temporal** (próxima versión): acceso que vence solo (por ejemplo, alguien que cuida la casa unos días), con los mismos permisos que un miembro. Aviso a los administradores antes de que venza, y opción de extenderlo.
 

@@ -50,6 +50,15 @@ object Bloqueo {
     fun vencido(enSegundoPlanoDesde: Long, ahora: Long): Boolean =
         enSegundoPlanoDesde > 0 && ahora - enSegundoPlanoDesde >= MINUTOS * 60_000L
 
+    /**
+     * Pantalla del sistema para confirmar con el PIN, patrón o contraseña del celular, que sí libera la llave protegida
+     * del cofre. Null si el celular no tiene bloqueo de pantalla.
+     */
+    @Suppress("DEPRECATION")
+    fun intentoPin(ctx: Context, titulo: String): android.content.Intent? =
+        ctx.getSystemService(android.app.KeyguardManager::class.java)
+            ?.createConfirmDeviceCredentialIntent(titulo, "Confirmá con el PIN, patrón o contraseña del celular")
+
     /** Pide la huella. [onOk] si se identificó; [onNo] si canceló o falló (con el motivo de Android). */
     fun pedir(activity: FragmentActivity, titulo: String, subtitulo: String?, onOk: () -> Unit, onNo: (String) -> Unit = {}) {
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
@@ -74,8 +83,8 @@ val LocalPedirHuella = staticCompositionLocalOf<(String, () -> Unit) -> Unit> { 
 
 /** Pantalla de bloqueo: no muestra nada de la casa hasta que la persona se identifica. */
 @Composable
-fun PantallaBloqueo(casa: String?, mensaje: String?, onDesbloquear: () -> Unit) {
-    LaunchedEffect(Unit) { onDesbloquear() }
+fun PantallaBloqueo(casa: String?, mensaje: String?, onDesbloquear: () -> Unit, onVolverAEntrar: (() -> Unit)? = null) {
+    LaunchedEffect(Unit) { if (onVolverAEntrar == null) onDesbloquear() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
@@ -94,7 +103,11 @@ fun PantallaBloqueo(casa: String?, mensaje: String?, onDesbloquear: () -> Unit) 
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(32.dp))
-            Button(onClick = onDesbloquear, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Usar huella") }
+            if (onVolverAEntrar != null) {
+                Button(onClick = onVolverAEntrar, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Entrar con mi usuario") }
+            } else {
+                Button(onClick = onDesbloquear, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Usar huella") }
+            }
         }
     }
 }

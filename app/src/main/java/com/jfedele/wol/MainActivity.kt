@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,14 +37,30 @@ class MainActivity : FragmentActivity() {
     private var motivo by mutableStateOf<String?>(null)
     private var enSegundoPlanoDesde = 0L
 
-    /** Hay algo que proteger: este celular está en una casa, la persona no apagó el bloqueo y tiene con qué identificarse. */
-    private fun hayQueBloquear() = PcRepository(this).loadCentral() != null && Bloqueo.activo(this) && Bloqueo.disponible(this)
+    /** La llave del Keystore ya no existe (se sacó el bloqueo de pantalla): hay que volver a entrar con la contraseña. */
+    private var llavePerdida by mutableStateOf(false)
+
+    /** PIN del celular, cuando la huella no liberó la llave (un rostro «débil» en Android 9 y 10). */
+    private val pedirPin = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) abrir(conPin = true) else motivo = "No se pudo confirmar que sos vos."
+    }
+
+    /**
+     * Hay algo que proteger: la clave completa está cifrada con la llave protegida, o este celular está en una casa,
+     * la persona no apagó el bloqueo y tiene con qué identificarse.
+     */
+    private fun hayQueBloquear(): Boolean {
+        val repo = PcRepository(this)
+        return repo.claveBloqueada() || (repo.loadCentral() != null && Bloqueo.activo(this) && Bloqueo.disponible(this))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) incoming = intent?.dataString
         bloqueada = savedInstanceState?.getBoolean("bloqueada") ?: hayQueBloquear()
+        // Una clave que quedó en claro (versión anterior) o con otra llave se vuelve a guardar como corresponde.
+        if (!bloqueada) PcRepository(this).reproteger()
         Presencia.programar(this)
         setContent {
             WolTheme {
@@ -53,7 +70,10 @@ class MainActivity : FragmentActivity() {
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
                 if (bloqueada) {
-                    PantallaBloqueo(PcRepository(this).loadCentral()?.name, motivo, onDesbloquear = ::desbloquear)
+                    PantallaBloqueo(
+                        PcRepository(this).loadCentral()?.name, motivo, onDesbloquear = ::desbloquear,
+                        onVolverAEntrar = if (llavePerdida) ::volverAEntrar else null,
+                    )
                 } else {
                     CompositionLocalProvider(LocalPedirHuella provides ::conHuella) {
                         UmbralApp(PcRepository(this), incomingLink = incoming, onLinkHandled = { incoming = null })
@@ -64,7 +84,35 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun desbloquear() {
-        Bloqueo.pedir(this, "Desbloquear Umbral", null, onOk = { bloqueada = false; motivo = null }, onNo = { motivo = it })
+        Bloqueo.pedir(this, "Desbloquear Umbral", null, onOk = { abrir(conPin = false) }, onNo = { motivo = it })
+    }
+
+    /** Después de identificarse: lee la clave completa del cofre y muestra la app. */
+    private fun abrir(conPin: Boolean) {
+        val repo = PcRepository(this)
+        try {
+            repo.desbloquear()
+            repo.reproteger()
+            bloqueada = false
+            motivo = null
+        } catch (e: NecesitaIdentificarse) {
+            // La identificación no liberó la llave: con el PIN del celular sí. Si ya fue con PIN, no insistir.
+            val intento = if (conPin) null else Bloqueo.intentoPin(this, "Desbloquear Umbral")
+            if (intento != null) pedirPin.launch(intento) else motivo = "No se pudo leer la clave de este celular. Probá de nuevo."
+        } catch (e: LlavePerdida) {
+            llavePerdida = true
+            motivo = "Se sacó el bloqueo de pantalla del celular y la clave de Umbral se borró por seguridad. Volvé a entrar con tu usuario y contraseña."
+        } catch (e: Exception) {
+            motivo = "No se pudo leer la clave de este celular: ${e.message}"
+        }
+    }
+
+    /** Sin la llave no hay clave: se olvida el vínculo y se entra de nuevo con usuario y contraseña desde Casa. */
+    private fun volverAEntrar() {
+        PcRepository(this).saveCentral(null)
+        llavePerdida = false
+        motivo = null
+        bloqueada = false
     }
 
     /** Acción de administración: siempre con huella, aunque el bloqueo al abrir esté apagado. */
@@ -85,7 +133,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (Bloqueo.vencido(enSegundoPlanoDesde, System.currentTimeMillis()) && hayQueBloquear()) bloqueada = true
+        if (Bloqueo.vencido(enSegundoPlanoDesde, System.currentTimeMillis()) && hayQueBloquear()) {
+            bloqueada = true
+            PcRepository(this).olvidarDeMemoria()
+        }
         enSegundoPlanoDesde = 0L
     }
 

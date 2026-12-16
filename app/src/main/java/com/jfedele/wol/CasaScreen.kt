@@ -206,7 +206,7 @@ fun CasaPantalla(
         onAdministrar = onAdministrar,
         onInvitar = { pedirHuella("Invitar a alguien") { invitando = true } },
         huellaAlAbrir = huella.takeIf { hayHuella },
-        onHuellaAlAbrir = { si -> pedirHuella(if (si) "Pedir huella al abrir" else "Dejar de pedir huella al abrir") { huella = si; Bloqueo.activar(ctx, si) } },
+        onHuellaAlAbrir = { si -> pedirHuella(if (si) "Pedir huella al abrir" else "Dejar de pedir huella al abrir") { huella = si; Bloqueo.activar(ctx, si); PcRepository(ctx).reproteger() } },
         onEntrar = { entrando = true },
         onCrearUsuario = { cuenta = true },
         onCambiarContrasena = { cuenta = false },

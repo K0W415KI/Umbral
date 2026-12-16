@@ -60,7 +60,7 @@ Para que la clave principal quede protegida por biometría, los avisos tienen qu
 
 | Clave | Cómo se guarda en el celular | Qué permite (lo controla la Central) |
 |---|---|---|
-| **Completa** | Cifrada con una llave del Android Keystore que **sólo se libera con biometría** | Todo lo que dejan los permisos de la persona |
+| **Completa** | Cifrada con una llave del Android Keystore que **sólo se usa durante 30 segundos después de identificarse** con biometría fuerte o el PIN del celular | Todo lo que dejan los permisos de la persona |
 | **De avisos** | Cifrada con una llave del Keystore, sin biometría | Sólo `GET /api/v1/novedades` (filtradas por permisos) e informar dónde está con `X-Central-Lugar` |
 
 - **Si alguien saca la clave de avisos** de un celular, sólo puede leer avisos.
@@ -85,10 +85,17 @@ Para que la clave principal quede protegida por biometría, los avisos tienen qu
 
 | Caso | Qué pasa | Qué hace Umbral |
 |---|---|---|
-| **Rostro** | Para liberar una llave del Keystore, Android exige biometría *fuerte*. Muchos celulares tienen reconocimiento facial *débil* (con la cámara común), y en esos el rostro no aparece como opción | Queda la huella. En los celulares con rostro fuerte, el rostro funciona. |
-| **Respaldo con PIN o patrón** | La combinación «biometría fuerte o PIN del celular» no está soportada en Android 9 y 10 (API 28–29) | En esas versiones el respaldo es la contraseña de Umbral; en Android 11 o posterior, el PIN del celular. |
-| **Huellas nuevas** | Si se agrega una huella nueva al celular, Android invalida la llave (`setInvalidatedByBiometricEnrollment`) | Umbral pide la contraseña una vez y vuelve a proteger la clave. |
-| **Sin biometría ni bloqueo de pantalla** | No se puede proteger la clave con el Keystore | Umbral lo avisa y pide la contraseña al abrir. |
+| **Rostro** | Para liberar una llave del Keystore, Android exige biometría *fuerte*. Muchos celulares tienen reconocimiento facial *débil* (con la cámara común) | En Android 11 o posterior, el rostro débil no aparece como opción. En Android 8 a 10 se acepta para desbloquear, pero como no libera la llave, Umbral pide además el PIN del celular. |
+| **Respaldo con PIN o patrón** | La combinación «biometría fuerte o PIN del celular» no está soportada en Android 9 y 10 (API 28–29) | El PIN del celular sirve en todas las versiones: también libera la llave. |
+| **Huellas nuevas** | La llave tiene validez por tiempo (30 s), y esas llaves Android no las invalida al sumar una huella (`setInvalidatedByBiometricEnrollment` sólo aplica a las de uso por operación) | Nada: sigue andando. |
+| **Se saca el bloqueo de pantalla** | Android borra la llave protegida | Umbral avisa y pide entrar de nuevo con usuario y contraseña (el dispositivo viejo queda en la lista de dispositivos de la persona, para sacarlo). |
+| **Sin biometría ni bloqueo de pantalla** | No se puede proteger la clave con el Keystore | La clave completa se guarda con la llave simple, sin pedir nada al abrir. |
+
+**Cómo se cifra** (`Cofre.kt`):
+- **La clave completa** va con una llave RSA del Keystore. Cifrar usa su parte pública, que no pide nada, así la app puede guardar el vínculo cuando quiera. Descifrar usa la privada, que sólo funciona en los 30 segundos después de la huella o el PIN.
+- **Después de desbloquear,** la clave queda en memoria mientras la app esté abierta, y se borra al bloquearse.
+- **La clave de avisos** va con una llave AES-GCM del Keystore sin requisitos.
+- **Si la llave protegida no se puede crear,** va con la simple. Sólo si el Keystore no anda en absoluto, en claro, como antes.
 
 **Pantalla de bloqueo:**
 - muestra el nombre de la casa y el botón «Usar huella»;

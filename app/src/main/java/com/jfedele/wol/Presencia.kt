@@ -18,6 +18,9 @@ import java.util.concurrent.TimeUnit
 class Presencia(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val link = PcRepository(applicationContext).loadCentral() ?: return Result.success()
+        // Sin clave de avisos y con la completa bloqueada por la huella no hay con qué preguntar: se espera a que se
+        // abra la app (que pide la clave de avisos). Mandar otra cosa contaría como intento fallido en la Central.
+        if (link.claveAvisos == null && link.key == PcRepository.SIN_CLAVE) return Result.success()
         Central.enWifi = WakeOnLan.currentBroadcast(applicationContext) != null
         // Con la clave de avisos (Central 1.7+) alcanza con un pedido: la respuesta dice quién es y la Central anota
         // dónde está. Con un vínculo anterior, hace falta preguntar el grupo para saber quién es.
