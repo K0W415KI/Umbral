@@ -72,7 +72,8 @@ class E2EContraCentralTest {
         val inv = CuentaCasa.parseInvitacion(creada.enlace)
         assertNotNull(creada.enlace, inv)
         inv!!
-        assertEquals(listOf("127.0.0.1"), inv.hosts); assertEquals(ts, inv.puerto)
+        // El arnés anuncia también 10.0.2.2, la PC vista desde el emulador.
+        assertTrue("${inv.hosts}", "127.0.0.1" in inv.hosts); assertEquals(ts, inv.puerto)
         assertEquals("Casa de Mamá & Papá", inv.casa)
         val pend = Central.invitaciones(juan) as CentralResult.Ok
         assertTrue(pend.value.any { it.nombre == "Tía Ñoña & Co. 😀" })
