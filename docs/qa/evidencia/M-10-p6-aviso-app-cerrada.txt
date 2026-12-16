@@ -1,0 +1,8 @@
+Moto Edge 60 Fusion (Android 16). App cerrada (am kill 19:01), clave completa bloqueada.
+12-16 19:04:40.164  WM-Processor: Processor 82676b2e-ca22-4d9d-a843-7c487506a9f2 executed; reschedule = true
+12-16 19:04:40.166  WM-SystemJobService: 82676b2e-ca22-4d9d-a843-7c487506a9f2 executed on JobScheduler
+12-16 19:04:40.450  WM-Processor: Processor 82676b2e-ca22-4d9d-a843-7c487506a9f2 executed; reschedule = false
+Pedidos a la Central durante el trabajo: 1, con la clave de avisos (T6k…), reconocida como DISPOSITIVO; ningún rechazo.
+                android.title=String (Entraste desde un dispositivo nuevo)
+                android.text=String (Tablet de prueba (QA). Si no fuiste vos, cambiá tu contraseña y sacalo de tus dispositivos.)
+Nota: el usuario desbloqueó la pantalla del celular a las 19:01:29 (antes de que corriera el trabajo).

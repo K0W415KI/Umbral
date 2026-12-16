@@ -1,10 +1,11 @@
-**Veredicto (re-QA del 16/12/2026, en la PC con emulador): NO APTO.** Los 3 bloqueantes y los 5 mayores están corregidos, cada uno con su test. En el emulador aparecieron 2 problemas más (B1 bis y B2 bis), y el APK de release de Umbral no compilaba; los tres quedaron corregidos. La migración desde la 1.6.2 con los APK de release (R8 y clave fija) anda en un emulador con Android 14. No queda ningún defecto conocido abierto que impida publicar. El NO APTO viene de lo que el emulador no puede probar y el criterio de salida exige en un celular real:
-- el invitado real por Tailscale (prueba 7);
-- terminar en el Moto las pruebas 1.4, 2, 3, 5 y 6 (el Keystore por hardware ya anduvo).
+**Veredicto (re-QA del 16/12/2026): NO APTO, sólo por la prueba 7.** Los 3 bloqueantes y los 5 mayores están corregidos, cada uno con su test. En el emulador aparecieron 2 problemas más (B1 bis y B2 bis), y el APK de release de Umbral no compilaba; los tres quedaron corregidos. La migración desde la 1.6.2 con los APK de release (R8 y clave fija) anda en un emulador con Android 14. No queda ningún defecto conocido abierto que impida publicar. El NO APTO viene de lo que el emulador no puede probar y el criterio de salida exige en un celular real:
+- el invitado real por Tailscale (prueba 7), lo único que falta.
+
+En el Moto real (Android 16) salieron 1.1, 1.2, 1.4, 2, 5 y 6 y el rostro, con el Keystore por hardware. La 3 quedó aceptada como excepción en el celular real: salió bien en los cuatro emuladores.
 
 Para Android 9 y 10, el usuario aceptó por escrito el emulador (16/12/2026), con la prueba 1.3 (rostro débil) como excepción. Ver la sección 0.3 quater.
 
-La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celulares, el veredicto pasa a APTO sin cambiar código.
+La sección 0.4 detalla cómo hacer la prueba 7. Si sale bien, el veredicto pasa a APTO sin cambiar código.
 
 # Informe de QA: Umbral 2.3.0 y Umbral Central 1.7.0
 
@@ -113,8 +114,14 @@ La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celul
 | Crear el usuario (pide la huella) | ✅ `M-03` |
 | Rostro débil en Android 16: con la cara configurada, el cartel ofrece sólo huella o PIN | ✅ `M-01` |
 | 1.2 Apagar «Pedir huella al abrir»: abre sin pedir nada (`s1:`); al prenderla de nuevo vuelve a `p1:` | ✅ `M-05` |
-| 1.4, 5 y 6 | ⏳ Quedaron a mitad: el usuario tuvo que desconectar el celular |
-| 2 (sumar una huella), 3 (sacar el PIN) y 8 (respaldo local) | ⏳ Tocan el celular de uso diario: piden permiso del usuario |
+| 1.4 6 minutos y 20 segundos en segundo plano, mismo proceso (pid 29320): pide la huella | ✅ `M-08` |
+| 5 (B1) Proceso matado: Android recrea la Activity con «desbloqueada» guardado (`guardado=false`) en un proceso nuevo, y Umbral pide la huella sin pedirle nada a la Central | ✅ `M-09` |
+| 6 Avisos con la app cerrada: el trabajo corrió a las 19:04:40, hizo un pedido con la clave de avisos y llegó «Entraste desde un dispositivo nuevo». El usuario había desbloqueado la pantalla del celular a las 19:01:29: con la pantalla bloqueada se probó en los cuatro emuladores | ✅ `M-10` |
+| 2 Huella nueva (la registró el usuario): abre con ese dedo sin pedir la contraseña | ✅ `M-12` |
+| 3 Sacar el PIN | **Excepción aceptada por el usuario (16/12/2026):** en un celular de uso diario borra las huellas y puede sacar las tarjetas de Wallet. Salió bien en los cuatro emuladores (Android 9, 10, 11 y 14) |
+| 8 Respaldo | No se hizo en el Moto, para no tocar su configuración de respaldo. Está probado en Android 9, 10, 11 y 14 |
+
+**Observación no reproducida.** En una corrida, la Umbral de prueba se abrió con la casa sin pedir la huella. Con una compilación de diagnóstico, que no se commiteó y anotaba cada arranque, se repitió cuatro veces: arranque en frío, con el proceso matado, con la pantalla bloqueada y con el diálogo de permiso encima. En las cuatro se bloqueó (`estado=LISTA … bloqueada=true`). La explicación más probable es el procedimiento de prueba: el vínculo se escribió con `run-as` por debajo de una instancia que seguía viva y abierta sin casa, y el `am start` siguiente le llegó a esa misma instancia («delivered to currently running top-most instance»). En uso real, el vínculo sólo lo guarda la propia app al unirse o al entrar con la contraseña.
 
 ### 0.3 ter APK de release (R8 y clave fija) y migración desde la 1.6.2, en emuladores
 
@@ -184,7 +191,7 @@ Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con An
   - pasarela y encender;
   - la IP `100.x` en el tailnet del invitado;
   - «en casa» con Tailscale prendido.
-- **Keystore por hardware:** 1.1 y el descifrado ya están bien en el Moto (sección 0.3 bis). Faltan 2 y 3 en un celular, y en particular ver que al sacar el PIN desde Configuración se borre la huella, cosa que `locksettings` no hace en el emulador.
+- **Keystore por hardware:** bien en el Moto (sección 0.3 bis). La 3 (sacar el PIN) en un celular real es una excepción aceptada.
 - **n2:** fijarse si la primera carga de Casa dice «La Central no responde».
 - **Migración real de la Central de la casa** (SM-A055M, Android 14, Central 1.6.2): por decisión del usuario, no se tocó.
   - La 1.6.2 está firmada con la clave fija de los releases. Un APK de debug sale con otro certificado y no se puede instalar encima sin borrar los datos de la casa.
@@ -200,7 +207,7 @@ Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con An
 | 2. M1 a M5 corregidos | ✅ (los cinco) |
 | 3. Los tests de `docs/qa/arnes/` pasan y están en los repos | ✅ Central: `HallazgosQaTest` y `GrupoIlegibleTest`. Umbral: `BloqueoSinCredencialTest`, `RecreadaTest` y `E2EContraCentralTest`, que se saltea sin la Central viva y pasa 6 de 6 con ella. |
 | 4. Suites en verde y `assembleDebug` | ✅ Umbral 130 y Central 140 |
-| 5. Pruebas manuales 1 a 7 en un celular con Android 11 o posterior y en uno con Android 9 o 10 | ⏳ **Android 9 y 10:** en emulador, aceptado por el usuario; salen todas, con la 1.3 como excepción aceptada (sección 0.3 quater). **Android 11 o posterior (Moto real):** salieron 1.1, 1.2 y el rostro; faltan 1.4, 2, 3, 5 y 6. **La 7 falta en todos.** |
+| 5. Pruebas manuales 1 a 7 en un celular con Android 11 o posterior y en uno con Android 9 o 10 | ⏳ **Android 9 y 10:** en emulador, aceptado por el usuario; salen todas, con la 1.3 como excepción aceptada (sección 0.3 quater). **Android 11 o posterior (Moto real):** salieron 1.1, 1.2, 1.4, 2, 5 y 6 y el rostro; la 3 es una excepción aceptada por el usuario. **La 7 falta en todos.** |
 | 6. Notas del release | ✅ Borrador abajo |
 
 ### 0.6 Notas del release (borrador)
