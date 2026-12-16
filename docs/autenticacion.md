@@ -1,0 +1,154 @@
+# Personas, contraseñas y huella
+
+Diseño de la autenticación de los miembros de la casa. Afecta a **Umbral** y a **Umbral Central**, y cambia el modelo de miembros que usan las invitaciones (ver [`invitaciones.md`](invitaciones.md)).
+
+## Decisiones
+
+- **Persona y dispositivo se separan.** Cada miembro es una persona con usuario y contraseña, y puede tener varios dispositivos (celular, tablet), cada uno con su clave.
+- **La contraseña es obligatoria para todos**, no sólo para los administradores. Sin ella no se puede cambiar de celular.
+- **Huella o rostro al abrir Umbral**, activado por defecto. Cada persona lo puede apagar. Las acciones de administración la piden siempre, aunque esté apagado.
+- **Se elimina la cuenta única del panel web.** Entran las personas administradoras con su propio usuario.
+
+## Cómo es hoy
+
+- **La clave de cada celular *es* el miembro.** No existe la persona: quien cambia de celular aparece como un miembro nuevo.
+- **El panel web tiene un solo usuario y contraseña** para toda la casa (`Cuenta.kt`). No queda registro de quién hizo cada cambio.
+- **Umbral no tiene bloqueo:** con el teléfono desbloqueado, cualquiera puede abrir la app y ver las cámaras.
+
+## El modelo
+
+```
+Persona (Mamá)  ── usuario + contraseña, rol, permisos
+   ├── Dispositivo: Galaxy A14   ── clave completa + clave de avisos
+   └── Dispositivo: tablet       ── clave completa + clave de avisos
+```
+
+- **El rol y los permisos son de la persona.** Todos sus dispositivos ven lo mismo.
+- **Un dispositivo se puede sacar sin sacar a la persona**, por ejemplo uno perdido.
+- **La presencia («en casa» / «afuera») es de la persona:** está en casa si alguno de sus dispositivos lo está.
+
+## Usuario y contraseña
+
+- **Usuario:** de 3 a 32 caracteres, entre `a-z`, `0-9`, `.`, `_` y `-`. Es único en la casa y no distingue mayúsculas. Es distinto del nombre que se muestra («Mamá»).
+- **Contraseña:** al menos 10 caracteres, sin reglas de composición. Se rechazan las muy comunes con una lista corta incluida en la Central.
+  - Se guarda con **PBKDF2-HMAC-SHA256**, 120 000 iteraciones y sal propia: el mismo formato que usa hoy `Cuenta.kt` (`pbkdf2$iteraciones$sal$hash`).
+  - Cambiarla cierra las sesiones del panel web de esa persona. Las claves de sus dispositivos siguen valiendo.
+- **Bloqueo por intentos:**
+  - por IP: 10 intentos fallidos por minuto, como hoy;
+  - por usuario: después de 5 fallos seguidos se bloquea 15 minutos, y el bloqueo se duplica en cada racha hasta un máximo de 24 h;
+  - la persona recibe un aviso: «Hubo intentos fallidos de entrar con tu usuario».
+
+### Para qué sirve la contraseña
+
+| Situación | Qué pasa |
+|---|---|
+| **Cambiar de celular o sumar otro** | Umbral pide usuario y contraseña; la Central registra el dispositivo nuevo y le da sus claves. No hace falta otra invitación. |
+| **Se borró la app** | Igual: entra con usuario y contraseña. |
+| **Panel web** | Las personas administradoras entran con su usuario. |
+| **Huella no disponible** | Si el celular no tiene biometría ni bloqueo de pantalla, Umbral pide la contraseña al abrir. |
+
+**La contraseña no se pide cada vez que se abre la app:** eso lo resuelve la huella.
+
+### Contraseña olvidada
+
+- **Un administrador genera un código de recuperación** para esa persona. Funciona igual que una invitación: un solo uso y vence a las 48 h. Con el código, la persona elige una contraseña nueva.
+- **Si es el último administrador:** se recupera con la clave de administración del QR de la Central, que exige tener ese celular en la mano. Es el mismo mecanismo de recuperación que tiene hoy el panel.
+
+## Dos claves por dispositivo
+
+Para que la clave principal quede protegida por biometría, los avisos tienen que funcionar sin ella: el trabajo que corre cada 15 minutos (`Presencia`) no tiene a nadie mirando el celular.
+
+| Clave | Cómo se guarda en el celular | Qué permite (lo controla la Central) |
+|---|---|---|
+| **Completa** | Cifrada con una llave del Android Keystore que **sólo se libera con biometría** | Todo lo que dejan los permisos de la persona |
+| **De avisos** | Cifrada con una llave del Keystore, sin biometría | Sólo `GET /api/v1/novedades` (filtradas por permisos) e informar dónde está con `X-Central-Lugar` |
+
+- **Si alguien saca la clave de avisos** de un celular, sólo puede leer avisos.
+- **El trabajo en segundo plano usa sólo `/novedades`**, que pasa a incluir `yo` en la respuesta. Así ya no necesita `GET /grupo`.
+- **Sin biometría:** si la persona apaga la huella o el celular no la tiene, la clave completa se guarda en el Keystore sin ese requisito, como hoy.
+
+## Huella o rostro en Umbral
+
+**La huella o la cara nunca salen del celular.** Umbral sólo le pide a Android que libere la llave del Keystore con `BiometricPrompt` (`androidx.biometric`), y la Central nunca se entera de cómo se desbloqueó.
+
+**Cuándo la pide:**
+- al abrir la app;
+- al volver después de **5 minutos** en segundo plano;
+- siempre, aunque esté apagada, para:
+  - crear o revocar invitaciones;
+  - cambiar roles o permisos;
+  - sacar personas o dispositivos;
+  - generar códigos de recuperación;
+  - cambiar la contraseña.
+
+**Límites de Android** (según la documentación de `androidx.biometric`):
+
+| Caso | Qué pasa | Qué hace Umbral |
+|---|---|---|
+| **Rostro** | Para liberar una llave del Keystore, Android exige biometría *fuerte*. Muchos celulares tienen reconocimiento facial *débil* (con la cámara común), y en esos el rostro no aparece como opción | Queda la huella. En los celulares con rostro fuerte, el rostro funciona. |
+| **Respaldo con PIN o patrón** | La combinación «biometría fuerte o PIN del celular» no está soportada en Android 9 y 10 (API 28–29) | En esas versiones el respaldo es la contraseña de Umbral; en Android 11 o posterior, el PIN del celular. |
+| **Huellas nuevas** | Si se agrega una huella nueva al celular, Android invalida la llave (`setInvalidatedByBiometricEnrollment`) | Umbral pide la contraseña una vez y vuelve a proteger la clave. |
+| **Sin biometría ni bloqueo de pantalla** | No se puede proteger la clave con el Keystore | Umbral lo avisa y pide la contraseña al abrir. |
+
+**Pantalla de bloqueo:**
+- muestra el nombre de la casa y el botón «Usar huella»;
+- tiene la opción «Entrar con contraseña»;
+- mientras está bloqueada no se ve nada: tampoco en la vista de apps recientes (`FLAG_SECURE` en esa pantalla).
+
+## Cambios en la Central
+
+**Datos:**
+- **`Persona`** `{id, usuario, nombre, hash, rol, permisos, creada}`. El nombre que se muestra, el rol y los permisos pasan de `Dispositivo` a acá.
+- **`Dispositivo`** `{id, persona, modelo, hashCompleta, hashAvisos, creado, ultimo, lugar}`.
+- **`Cuenta`:** deja de existir como cuenta única. Las sesiones del panel web pasan a ser de una persona.
+
+**API:**
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `POST /api/v1/unirse` | sin clave | Además del código, recibe `usuario` y `contrasena`: crea la persona y su primer dispositivo |
+| `POST /api/v1/entrar` | sin clave | `{usuario, contrasena, dispositivo}`: registra un dispositivo nuevo y devuelve sus dos claves. Les avisa a la persona y a los administradores. |
+| `POST /api/v1/recuperar` | sin clave | `{codigo, contrasena}`: con un código de recuperación, define una contraseña nueva |
+| `PUT /api/v1/grupo/yo/contrasena` | la persona | `{actual, nueva}` |
+| `GET /api/v1/grupo/yo/dispositivos` | la persona | Sus dispositivos |
+| `DELETE /api/v1/grupo/yo/dispositivos/{id}` | la persona | Saca un dispositivo suyo |
+| `POST /api/v1/grupo/{id}/recuperacion` | administradores | Genera un código de recuperación para esa persona |
+| `DELETE /api/v1/grupo/{id}/dispositivos/{id}` | administradores | Saca un dispositivo de otra persona |
+| `POST /api/v1/sesion` (panel) | sin clave | Pasa a recibir el usuario de una persona administradora |
+
+- **Todas las rutas sin clave** cuentan para el bloqueo por IP y exigen `X-Central-App` sin `Origin`, como `/vincular`. La del panel es la excepción: viene del navegador, y la protegen el chequeo de `Host`/`Origin` y el bloqueo por intentos que ya existen.
+- **Clave de avisos:** la Central la reconoce y rechaza con 403 `clave_de_avisos` cualquier ruta que no sea `GET /novedades`.
+- **Primer celular de una casa vacía:** el vínculo automático (`/vincular`) también le pide crear usuario y contraseña.
+
+**Novedades:**
+- `dispositivo_nuevo`: para la persona y para los administradores;
+- `intentos_fallidos`: para la persona;
+- `contrasena_cambiada`: para la persona.
+
+**Migración desde la versión actual:**
+- cada `Dispositivo` existente pasa a ser una `Persona` sin contraseña con un solo dispositivo, y conserva su clave actual como clave completa;
+- al abrir Umbral con la versión nueva, la persona ve «Creá tu usuario y contraseña». Hasta que la cree, la Central le genera la clave de avisos y le pide crearla en cada pedido de la app;
+- la cuenta del panel se asigna al administrador más antiguo, que en el primer ingreso al panel confirma su usuario.
+
+## Cambios en Umbral
+
+- **Unirse con una invitación:** el paso final pide usuario (sugerido a partir del nombre) y contraseña dos veces.
+- **Entrar en un celular nuevo:** «¿Ya sos miembro? Entrá con tu usuario». Busca la Central en el Wi-Fi o pide su dirección de Tailscale si está afuera.
+- **Bloqueo:** pantalla de bloqueo con huella y, desde *Casa › Yo*, el interruptor «Pedir huella al abrir».
+- **Casa › Yo:**
+  - cambiar contraseña;
+  - mis dispositivos, con la opción de sacar uno.
+- **Ficha de una persona** (administradores):
+  - sus dispositivos;
+  - «Generar código de recuperación».
+- **Almacenamiento de las claves:**
+  - `PcRepository` guarda las dos claves por separado;
+  - `Presencia` y `Avisos` usan sólo la de avisos;
+  - el resto de la app, la completa, liberada con la huella.
+
+## Para verificar en celulares reales
+
+- **Biometría:** probar la huella en un celular con Android 9 o 10 y en uno con Android 11 o posterior, y comprobar que se use el respaldo que corresponde en cada uno.
+- **Rostro:** probar en un celular con reconocimiento facial débil y en uno con rostro fuerte, y comprobar en cada caso si aparece como opción.
+- **Huella nueva:** agregar una huella al celular y comprobar que Umbral pida la contraseña una vez y siga funcionando.
+- **Avisos con la app bloqueada:** que sigan llegando con la clave de avisos, sin abrir la app.

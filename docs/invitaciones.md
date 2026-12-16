@@ -38,8 +38,8 @@ Hoy la Central le da una clave de miembro a cualquier pedido que llegue por Tail
    - la Central responde → `POST /api/v1/unirse`.
 6. **La Central valida y lo suma:**
    - valida el código: vigente, sin usar, pedido desde Tailscale o desde la red de casa;
-   - crea el miembro con el nombre, el rol y los permisos de la invitación, y marca el código como usado;
-   - devuelve la clave y las direcciones, igual que `/vincular`;
+   - crea la persona con el usuario y la contraseña que eligió el invitado, y con el nombre, el rol y los permisos de la invitación; registra su primer dispositivo y marca el código como usado;
+   - devuelve las claves del dispositivo (completa y de avisos) y las direcciones (ver [`autenticacion.md`](autenticacion.md));
    - anota la novedad `invitacion_usada`: «Mamá se unió con la invitación de Juan».
 
 ## Cómo llega el invitado a la PC y a las cámaras
@@ -86,10 +86,10 @@ Lo define el administrador al invitar y lo puede cambiar después desde la ficha
 
 - **Datos:**
   - `Invitacion {id, hash, nombre, admin, permisos, creada, vence, creadaPor, usadaPor?, usada?}`;
-  - `Dispositivo` suma `permisos` (null = todos, para los que ya existen).
+  - `Persona` lleva `permisos` (null = todos, para los miembros que ya existen). Ver el modelo de personas y dispositivos en [`autenticacion.md`](autenticacion.md).
 - **API:**
   - `GET/POST /api/v1/grupo/invitaciones`, `DELETE /api/v1/grupo/invitaciones/{id}` (sólo administradores);
-  - `POST /api/v1/unirse` `{codigo, dispositivo}`: sin clave, cuenta para el bloqueo de 10 intentos por minuto, y sin `Origin`, como `/vincular`;
+  - `POST /api/v1/unirse` `{codigo, usuario, contrasena, dispositivo}`: sin clave, cuenta para el bloqueo de 10 intentos por minuto, y sin `Origin`, como `/vincular`;
   - `PUT /api/v1/grupo/{id}` acepta `permisos`;
   - `/api/v1/vincular`: con la casa vacía, igual que hoy; con miembros, 403 `necesita_invitacion`.
 - **Reglas de las invitaciones:**

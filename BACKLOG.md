@@ -12,6 +12,8 @@ Diseño completo en [`docs/invitaciones.md`](docs/invitaciones.md). Requiere el 
 - ⬜ **Permisos por miembro:** qué equipos y cámaras ve, si ve el Monitor y si ve dónde están los demás. Los controla la Central, y las pestañas sin permiso no se muestran.
 - ⬜ **Sin invitación no se entra:** el vínculo automático desde el Wi-Fi queda sólo para el primer celular de una casa vacía.
 - ⬜ **Salir de la casa** por cuenta propia, y recordatorio de dejar de compartir la Central en Tailscale al sacar a alguien.
+- ⬜ **Personas con usuario y contraseña:** cada miembro es una persona con varios dispositivos. Entra en un celular nuevo sin pedir otra invitación, recupera la contraseña con un código, y los administradores entran al panel web con su propio usuario (se elimina la cuenta única). Diseño en [`docs/autenticacion.md`](docs/autenticacion.md).
+- ⬜ **Huella o rostro al abrir Umbral** (cada persona lo puede apagar) y siempre para administrar. La clave completa queda protegida por biometría en el Keystore, y otra clave de avisos, que sólo lee novedades, mantiene las notificaciones en segundo plano.
 - ⬜ **Invitado temporal** (próxima versión): acceso que vence solo (por ejemplo, alguien que cuida la casa unos días), con los mismos permisos que un miembro. Aviso a los administradores antes de que venza, y opción de extenderlo.
 
 ## Monitor del sistema
