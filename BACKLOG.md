@@ -25,7 +25,7 @@ Del informe [`docs/qa/informe-2.3-central-1.7.md`](docs/qa/informe-2.3-central-1
 - ✅ **m9 (2.3.1):** un enlace `umbral://unirse` sólo se abre con direcciones de casa (10/8, 172.16/12, 192.168/16), de Tailscale (100.64/10, `fd7a:115c:a1e0::/48`, `*.ts.net`) o del propio celular; las demás se descartan y, si no queda ninguna, Umbral avisa que no lo abre.
 - ⬜ **m10:** `FLAG_SECURE` sólo mientras está bloqueada: la miniatura de Recientes se toma desbloqueada (cámaras, casa). Decidir si se pone siempre (impide también las capturas de pantalla).
 - ✅ **n1:** sin permiso de presencia, en Casa los demás figuraban «Se conectó hace 20803 días» (el `ultimo` nulo se mostraba como 1970). Ahora dice «No sabés dónde está».
-- ⬜ **n2:** en el emulador, la pestaña Casa dijo «La Central no responde» en la primera carga recién vinculado; con «Actualizar» anduvo. En el Moto real cargó bien al primer intento, así que probablemente fue la carga de los emuladores. Aparte de eso, `Central.request` toma cualquier código inesperado (500, 503 `grupo_ilegible`) como «no responde»: conviene mostrar «La Central tuvo un problema» en esos casos.
+- ✅ **n2 (2.3.1):** un 5xx de la Central (por ejemplo 503 `grupo_ilegible`) ya no se muestra como «La Central no responde»: llega con su motivo, y en Casa sólo un 403 dice «todavía no es miembro». La primera carga lenta del emulador no se reprodujo en el Moto real.
 - ✅ **m7:** sacar un dispositivo propio pide la huella, como el resto de lo que se administra.
 - ✅ **m11:** `docs/autenticacion.md` ya no se contradice (huella nueva: sigue andando; sin biometría ni bloqueo: no pide nada al abrir).
 

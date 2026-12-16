@@ -64,6 +64,14 @@ fun haceCuanto(desde: Long, ahora: Long = System.currentTimeMillis()): String {
     }
 }
 
+/** Qué decir en Casa cuando la Central contesta que no al pedir el grupo. Sólo un 403 es «todavía no es miembro». */
+fun problemaCasa(codigo: Int, error: String, detalle: String): String = when {
+    codigo == 403 -> "Este celular todavía no es miembro de la casa. Pedile una invitación a quien administra la Central."
+    error == "grupo_ilegible" -> "La Central no puede leer los datos de la casa. Revisala en su pantalla o en el panel."
+    codigo >= 500 -> "La Central tuvo un problema" + (detalle.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ".")
+    else -> detalle.replaceFirstChar { it.uppercase() }.ifBlank { "La Central no lo permitió (error $codigo)." }
+}
+
 /**
  * La línea de estado debajo del nombre de cada miembro. Sin el permiso de ver quién está en casa, la Central no manda
  * ni el lugar ni cuándo se conectó (`ultimo` llega en 0): no se inventa una fecha.
@@ -115,7 +123,7 @@ fun CasaPantalla(
             CentralResult.Unreachable -> ui.copy(cargando = false, problema = "La Central no responde. Revisá que esté prendida y con Tailscale.")
             CentralResult.Unauthorized -> CasaUi(problema = "La Central ya no reconoce este celular. Volvé a vincularlo.")
             CentralResult.Bloqueada -> ui.copy(cargando = false, problema = "Desbloqueá Umbral con la huella para seguir.")
-            is CentralResult.Rejected -> CasaUi(problema = "Este celular todavía no es miembro de la casa. Pedile una invitación a quien administra la Central.")
+            is CentralResult.Rejected -> CasaUi(problema = problemaCasa(r.code, r.error, r.detail))
         }
     }
 
