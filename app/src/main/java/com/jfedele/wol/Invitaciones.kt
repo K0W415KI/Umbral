@@ -41,12 +41,36 @@ object CuentaCasa {
         if (!uri.scheme.equals("umbral", true) || !uri.host.equals("unirse", true)) return null
         val q = consulta(uri) ?: return null
         if (q["v"]?.toIntOrNull() != 1) return null
-        val hosts = q["h"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        // Sólo direcciones de casa o de Tailscale: un enlace armado por un tercero no puede mandar el usuario y la
+        // contraseña que elija la persona a cualquier lado (m9 del QA de la 2.3).
+        val hosts = q["h"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() && direccionDeCasa(it) }
             .sortedBy { if (BuscarCentral.esTailscale(it)) 0 else 1 }
         val puerto = q["p"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: Central.DEFAULT_PORT
         val codigo = q["c"].orEmpty()
         if (hosts.isEmpty() || codigo.length < 16) return null
         return Invitacion(q["n"].orEmpty().ifBlank { "Central" }, hosts, puerto, codigo)
+    }
+
+    /** Si [raw] tiene forma de invitación (`umbral://unirse`), aunque no sirva. */
+    fun pareceInvitacion(raw: String?): Boolean = runCatching {
+        val uri = URI(raw?.trim() ?: return false)
+        uri.scheme.equals("umbral", true) && uri.host.equals("unirse", true)
+    }.getOrDefault(false)
+
+    /**
+     * Si [host] puede ser la Central de una casa: una IP de la red de casa (10/8, 172.16/12, 192.168/16), de Tailscale
+     * (100.64/10 o `fd7a:115c:a1e0::/48`), un nombre de Tailscale (`*.ts.net`) o el propio celular (127/8). No resuelve
+     * nombres: lo decide con el texto.
+     */
+    fun direccionDeCasa(host: String): Boolean {
+        val h = host.trim().lowercase().removePrefix("[").removeSuffix("]")
+        if (h.endsWith(".ts.net")) return h.length <= 253 && h.all { it.isLetterOrDigit() || it == '.' || it == '-' }
+        if (h.startsWith("fd7a:115c:a1e0:")) return h.all { it.isDigit() || it in 'a'..'f' || it == ':' }
+        val p = h.split('.')
+        if (p.size != 4) return false
+        val n = p.map { it.toIntOrNull()?.takeIf { v -> v in 0..255 && it == v.toString() } ?: return false }
+        return n[0] == 10 || n[0] == 127 || (n[0] == 172 && n[1] in 16..31) || (n[0] == 192 && n[1] == 168) ||
+            (n[0] == 100 && n[1] in 64..127)
     }
 
     private fun consulta(uri: URI): Map<String, String>? = uri.rawQuery?.split('&')?.mapNotNull {
