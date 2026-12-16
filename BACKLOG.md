@@ -24,8 +24,8 @@ Del informe [`docs/qa/informe-2.3-central-1.7.md`](docs/qa/informe-2.3-central-1
 - ⬜ **m2:** Umbral 2.3 con una Central 1.6 y la huella prendida: los avisos en segundo plano se cortan sin avisar (la Central 1.6 no da clave de avisos). Hoy lo cubren las notas del release («actualizar primero la Central»); podría avisarlo la app.
 - ⬜ **m9:** un enlace `umbral://unirse` puede apuntar a cualquier host, y el usuario y la contraseña viajan por HTTP a donde diga. Aceptar sólo IP de Tailscale (`100.64.0.0/10`), de la red privada y nombres `*.ts.net`, y avisar antes de reemplazar el vínculo con otra casa.
 - ⬜ **m10:** `FLAG_SECURE` sólo mientras está bloqueada: la miniatura de Recientes se toma desbloqueada (cámaras, casa). Decidir si se pone siempre (impide también las capturas de pantalla).
-- ⬜ **n1:** sin permiso de presencia, en Casa los demás figuran «Se conectó hace 20803 días» (el `ultimo` nulo se muestra como 1970). Mostrar sólo el nombre.
-- ⬜ **n2:** en el emulador, la pestaña Casa dijo «La Central no responde» en la primera carga recién vinculado; con «Actualizar» anduvo. Ver en un celular si pasa y, si pasa, reintentar una vez.
+- ✅ **n1:** sin permiso de presencia, en Casa los demás figuraban «Se conectó hace 20803 días» (el `ultimo` nulo se mostraba como 1970). Ahora dice «No sabés dónde está».
+- ⬜ **n2:** en el emulador, la pestaña Casa dijo «La Central no responde» en la primera carga recién vinculado; con «Actualizar» anduvo. En el Moto real cargó bien al primer intento, así que probablemente fue la carga de los emuladores. Aparte de eso, `Central.request` toma cualquier código inesperado (500, 503 `grupo_ilegible`) como «no responde»: conviene mostrar «La Central tuvo un problema» en esos casos.
 - ✅ **m7:** sacar un dispositivo propio pide la huella, como el resto de lo que se administra.
 - ✅ **m11:** `docs/autenticacion.md` ya no se contradice (huella nueva: sigue andando; sin biometría ni bloqueo: no pide nada al abrir).
 

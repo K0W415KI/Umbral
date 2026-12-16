@@ -42,8 +42,8 @@ La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celul
 | m11 | Corregido: `autenticacion.md` ya no se contradice (huella nueva: sigue andando). | Umbral `f832138` | Emulador A y B (prueba 2) |
 | m1, m3, m4, m5, m8 | Quedan para la versión siguiente, en el `BACKLOG.md` de la Central. | Central `96e3de6` | — |
 | m2, m9, m10 | Quedan para la versión siguiente, en el `BACKLOG.md` de Umbral. m2 lo cubren las notas del release. | Umbral `f832138` | — |
-| n1 (nuevo) | Menor, en el backlog. Sin permiso de presencia, los demás figuran «Se conectó hace 20803 días»: el `ultimo` nulo se muestra como 1970. | — | Emulador B (`B-08`) |
-| n2 (nuevo) | Menor, en el backlog. En el emulador, la pestaña Casa dijo dos veces «La Central no responde» en la primera carga, recién vinculado, y con «Actualizar» anduvo. Hay que ver si pasa en un celular. | — | Emulador A y B |
+| n1 (nuevo) | **Corregido.** Sin permiso de presencia, los demás figuraban «Se conectó hace 20803 días» (el `ultimo` nulo se mostraba como 1970). Ahora dice «No sabés dónde está». | Umbral `0f2e6ce` | `CasaTest.sinPermisoDePresenciaNoInventaUnaFecha` |
+| n2 (nuevo) | Menor, en el backlog. En el emulador, la pestaña Casa dijo dos veces «La Central no responde» en la primera carga, recién vinculado, y con «Actualizar» anduvo. En el Moto real cargó bien al primer intento (`M-03`): probablemente fue la carga de los emuladores. | — | Emulador A y B; Moto |
 
 **Suites:**
 - Umbral `testDebugUnitTest`: 127 tests, 0 fallan. Hay 6 salteados: el E2E, que sólo corre con la Central viva. Con la Central viva, el E2E pasa 6 de 6.
@@ -101,6 +101,21 @@ La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celul
 - En toda la sesión de emuladores no hubo ni un pedido rechazado de los celulares. Los únicos `null` son los `curl` de control de QA después de «Salir de la casa».
 - Ningún pedido llevó `(bloqueada)`.
 
+### 0.3 bis Celular real: Moto Edge 60 Fusion (Android 16, huella, rostro y PIN)
+
+- **Instalación:** es el celular de uso diario del usuario, con Umbral 2.2.2 de verdad. Para no tocarla, se instaló al lado una Umbral 2.3 de prueba con otro paquete (`com.jfedele.wol.qa`, compilada con un script de Gradle que no está en el repo).
+- **Conexión:** por USB a la Central de prueba de la PC (`adb reverse`). La huella la puso el usuario en cada paso.
+
+| Prueba | Resultado |
+|---|---|
+| Migración desde la 2.2: el vínculo con la clave en claro, al abrir con huella, queda con la clave cifrada por la llave protegida (`p1:`) | ✅ `M-01`, `M-02` |
+| **Keystore por hardware:** cerrar, abrir, huella. La clave protegida se descifra (RSA-OAEP con MGF1 SHA-1) y la Central la reconoce como DISPOSITIVO | ✅ `M-04` |
+| Crear el usuario (pide la huella) | ✅ `M-03` |
+| Rostro débil en Android 16: con la cara configurada, el cartel ofrece sólo huella o PIN | ✅ `M-01` |
+| 1.2 Apagar «Pedir huella al abrir»: abre sin pedir nada (`s1:`); al prenderla de nuevo vuelve a `p1:` | ✅ `M-05` |
+| 1.4, 5 y 6 | ⏳ Quedaron a mitad: el usuario tuvo que desconectar el celular |
+| 2 (sumar una huella), 3 (sacar el PIN) y 8 (respaldo local) | ⏳ Tocan el celular de uso diario: piden permiso del usuario |
+
 ### 0.4 Lo que queda para un celular real
 
 Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con Android 11 o posterior y en uno con Android 9 o 10, más los puntos que siguen.
@@ -112,7 +127,7 @@ Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con An
   - pasarela y encender;
   - la IP `100.x` en el tailnet del invitado;
   - «en casa» con Tailscale prendido.
-- **Keystore por hardware:** repetir 1.1, 2 y 3 en un celular. El emulador usa el Keystore por software, y en particular hay que ver que al sacar el PIN desde Configuración se borre la huella, cosa que `locksettings` no hace.
+- **Keystore por hardware:** 1.1 y el descifrado ya están bien en el Moto (sección 0.3 bis). Faltan 2 y 3 en un celular, y en particular ver que al sacar el PIN desde Configuración se borre la huella, cosa que `locksettings` no hace en el emulador.
 - **Respaldo en Android 12 o posterior** (`dataExtractionRules`): en los emuladores sólo se probó `fullBackupContent` (Android 10 y 11).
 - **n2:** fijarse si la primera carga de Casa dice «La Central no responde».
 - **Migración real de la Central de la casa** (SM-A055M, Android 14, Central 1.6.2): por decisión del usuario, no se tocó.
