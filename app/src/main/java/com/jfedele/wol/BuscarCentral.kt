@@ -23,6 +23,8 @@ sealed interface ResultadoVinculo {
     data object CentralVieja : ResultadoVinculo
     /** El vínculo automático es sólo por Tailscale y este celular no llega por ahí (¿Tailscale apagado?). */
     data object SinTailscale : ResultadoVinculo
+    /** La casa ya tiene miembros (Central 1.7+): se entra con una invitación de un administrador. */
+    data object NecesitaInvitacion : ResultadoVinculo
     data class Error(val detalle: String) : ResultadoVinculo
 }
 
@@ -98,7 +100,7 @@ object BuscarCentral {
                 201 -> parseVinculo(texto)?.let { ResultadoVinculo.Ok(it) } ?: ResultadoVinculo.Error("respuesta inesperada")
                 // En las Centrales anteriores a la 1.3.0 la ruta no existe y pide clave.
                 401, 404 -> ResultadoVinculo.CentralVieja
-                403 -> ResultadoVinculo.SinTailscale
+                403 -> if (texto.contains("necesita_invitacion")) ResultadoVinculo.NecesitaInvitacion else ResultadoVinculo.SinTailscale
                 429 -> ResultadoVinculo.Error("demasiados intentos: esperá un minuto")
                 else -> ResultadoVinculo.Error("la Central respondió $codigo")
             }

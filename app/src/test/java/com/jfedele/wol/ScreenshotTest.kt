@@ -107,6 +107,13 @@ class ScreenshotTest {
         )
     }
 
+    @Test fun unirseDark() = shot("14_unirse", true) {
+        UnirseContent(
+            Invitacion("Casa Fedele", listOf("100.64.0.10"), 47812, "c".repeat(32)),
+            reemplaza = null, paso = PasoUnirse.DATOS, problema = null,
+        )
+    }
+
     @Test fun redDeCasaDark() = shot("13_red_de_casa", true) {
         CentralAdminContent(
             AdminUi(

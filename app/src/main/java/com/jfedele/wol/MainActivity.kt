@@ -295,6 +295,7 @@ fun WolApp(
         when (val r = BuscarCentral.buscarYVincular(ctx)) {
             is ResultadoVinculo.Ok -> linkCentral(r.link)
             ResultadoVinculo.SinTailscale -> toast("Encontré la Central en tu Wi-Fi: prendé Tailscale para vincularla sola")
+            ResultadoVinculo.NecesitaInvitacion -> toast("Encontré la Central de tu casa: pedile una invitación a un administrador")
             is ResultadoVinculo.Error -> toast("No se pudo vincular con la Central: ${r.detalle}")
             ResultadoVinculo.CentralVieja, null -> Unit
         }
@@ -322,6 +323,11 @@ fun WolApp(
 
     LaunchedEffect(incomingLink) {
         if (incomingLink != null) { handleLink(incomingLink); onLinkHandled() }
+    }
+
+    // Se unió con una invitación (o entró con su usuario): se vincula como con el QR, sumando las PC de la Central.
+    LaunchedEffect(estado.vinculoNuevo) {
+        estado.vinculoNuevo?.let { estado.vinculoNuevo = null; linkCentral(it) }
     }
 
     fun scan() {

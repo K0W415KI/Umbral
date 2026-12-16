@@ -43,6 +43,8 @@ class EstadoUmbral(central: CentralLink?) {
     var soyAdmin by mutableStateOf(false)
     var revisoActualizacion = false
     var buscoCentral = false
+    /** Vínculo recién conseguido con una invitación o con usuario y contraseña: Equipos lo toma y suma las PC. */
+    var vinculoNuevo by mutableStateOf<CentralLink?>(null)
 }
 
 enum class Pestana(val titulo: String, val icono: ImageVector, val iconoElegido: ImageVector) {
@@ -83,8 +85,17 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
     var pestana by rememberSaveable { mutableStateOf(Pestana.EQUIPOS) }
     val central by estado.central
 
-    // Un QR de la Central o del Monitor siempre se atiende en Equipos.
-    LaunchedEffect(incomingLink) { if (incomingLink != null) pestana = Pestana.EQUIPOS }
+    // Una invitación (umbral://unirse) abre su propia pantalla; un QR de la Central o del Monitor, Equipos.
+    var invitacion by rememberSaveable { mutableStateOf<String?>(null) }
+    val esInvitacion = CuentaCasa.parseInvitacion(incomingLink) != null
+    LaunchedEffect(incomingLink) {
+        when {
+            incomingLink == null -> Unit
+            esInvitacion -> { invitacion = incomingLink; onLinkHandled() }
+            else -> pestana = Pestana.EQUIPOS
+        }
+    }
+    val enlaceEquipos = incomingLink.takeIf { !esInvitacion }
 
     // Al volver a la app: si está en un Wi-Fi (para probar primero la red de casa) y quién es en el grupo.
     // Si el vínculo es con la clave del QR (no es de un miembro), pide su propia clave por Tailscale.
@@ -129,9 +140,24 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
         pedirAvisos.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    CuentaCasa.parseInvitacion(invitacion)?.let { inv ->
+        UnirsePantalla(
+            inv, central,
+            onListo = { link ->
+                invitacion = null
+                estado.central.value = link
+                repo.saveCentral(link)
+                estado.vinculoNuevo = link
+                pestana = Pestana.EQUIPOS
+            },
+            onCancelar = { invitacion = null },
+        )
+        return
+    }
+
     if (estado.administrar.value && central != null) {
         // La administración ocupa toda la pantalla (tiene su propia barra y vuelve con «atrás»).
-        WolApp(repo, estado, incomingLink, onLinkHandled)
+        WolApp(repo, estado, enlaceEquipos, onLinkHandled)
         return
     }
 
@@ -156,7 +182,7 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
     ) { padding ->
         val m = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
         when (pestana) {
-            Pestana.EQUIPOS -> WolApp(repo, estado, incomingLink, onLinkHandled, modifier = m)
+            Pestana.EQUIPOS -> WolApp(repo, estado, enlaceEquipos, onLinkHandled, modifier = m)
             Pestana.CAMARAS -> {
                 val fuente = remember(central) { central?.let { FuenteCentral(it) } ?: SinCentral }
                 // El módulo no pone márgenes propios (su barra usa WindowInsets(0)): el de la barra de estado va acá.
@@ -181,9 +207,9 @@ private suspend fun hacerseMiembro(link: CentralLink): CentralLink? {
         val r = BuscarCentral.vincular(host, link.port)
         if (r is ResultadoVinculo.Ok) {
             val nuevo = r.link
-            return link.copy(key = nuevo.key, pasarela = nuevo.pasarela, hosts = (nuevo.hosts + link.hosts).distinct())
+            return link.copy(key = nuevo.key, pasarela = nuevo.pasarela, hosts = (nuevo.hosts + link.hosts).distinct(), claveAvisos = nuevo.claveAvisos)
         }
-        if (r == ResultadoVinculo.CentralVieja) return null
+        if (r == ResultadoVinculo.CentralVieja || r == ResultadoVinculo.NecesitaInvitacion) return null
     }
     return null
 }

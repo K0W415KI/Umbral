@@ -8,6 +8,11 @@
     <!-- Para abrir el instalador con el APK de una versión nueva (Android pide confirmación igual). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Para saber si Tailscale está instalado al abrir una invitación (Android 11+ lo pide). -->
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+    </queries>
+
     <!-- usesCleartextTraffic: la API del Monitor del sistema es HTTP dentro de la red local (con clave). -->
     <application
         android:allowBackup="true"
@@ -37,6 +42,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="wolcentral" android:host="vincular" />
+            </intent-filter>
+            <!-- Invitación a la casa (la arma la Central): umbral://unirse?... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="umbral" android:host="unirse" />
             </intent-filter>
         </activity>
         <provider
