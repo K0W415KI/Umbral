@@ -19,6 +19,14 @@ Diseño completo en [`docs/invitaciones.md`](docs/invitaciones.md). Requiere el 
 - ⬜ **Probar en celulares reales:** huella en Android 9–10 y 11+, rostro débil y fuerte, avisos con la app bloqueada, invitado desde afuera con su propia cuenta de Tailscale.
 - ⬜ **Invitado temporal** (próxima versión): acceso que vence solo (por ejemplo, alguien que cuida la casa unos días), con los mismos permisos que un miembro. Aviso a los administradores antes de que venza, y opción de extenderlo.
 
+## Pendientes del QA de la 2.3 (menores)
+Del informe [`docs/qa/informe-2.3-central-1.7.md`](docs/qa/informe-2.3-central-1.7.md). Los de la Central están en su backlog.
+- ⬜ **m2:** Umbral 2.3 con una Central 1.6 y la huella prendida: los avisos en segundo plano se cortan sin avisar (la Central 1.6 no da clave de avisos). Hoy lo cubren las notas del release («actualizar primero la Central»); podría avisarlo la app.
+- ⬜ **m9:** un enlace `umbral://unirse` puede apuntar a cualquier host, y el usuario y la contraseña viajan por HTTP a donde diga. Aceptar sólo IP de Tailscale (`100.64.0.0/10`), de la red privada y nombres `*.ts.net`, y avisar antes de reemplazar el vínculo con otra casa.
+- ⬜ **m10:** `FLAG_SECURE` sólo mientras está bloqueada: la miniatura de Recientes se toma desbloqueada (cámaras, casa). Decidir si se pone siempre (impide también las capturas de pantalla).
+- ✅ **m7:** sacar un dispositivo propio pide la huella, como el resto de lo que se administra.
+- ✅ **m11:** `docs/autenticacion.md` ya no se contradice (huella nueva: sigue andando; sin biometría ni bloqueo: no pide nada al abrir).
+
 ## Red y equipos de la casa
 Requiere el cambio en la Central (ver su backlog).
 - ⬜ **Estado de los equipos de la casa (TV, decos):** ver si están prendidos, apagados o en espera, y recibir avisos («La tele del living quedó prendida»). La Central lo averigua sólo mirando la red, sin cambiar nada en los equipos. Lleva un permiso propio, como las PC y las cámaras. Hay que probar marca por marca qué se puede saber: muchos equipos en espera siguen conectados al Wi-Fi.

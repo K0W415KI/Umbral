@@ -726,6 +726,7 @@ private fun RecuperacionDialog(nombre: String, codigo: String, onListo: () -> Un
 /** Mis dispositivos: los celulares y tablets con los que entré; puedo sacar cualquiera menos este. */
 @Composable
 private fun MisDispositivosDialog(link: CentralLink, onCerrar: () -> Unit) {
+    val pedirHuella = LocalPedirHuella.current
     val scope = rememberCoroutineScope()
     var lista by remember { mutableStateOf<List<DispositivoCasa>?>(null) }
     var problema by remember { mutableStateOf<String?>(null) }
@@ -752,7 +753,10 @@ private fun MisDispositivosDialog(link: CentralLink, onCerrar: () -> Unit) {
                                 Text(d.modelo + if (d.este) " (este)" else "")
                                 Text("Usado ${haceCuanto(d.ultimo)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (!d.este) TextButton(onClick = { scope.launch { Central.sacarMiDispositivo(link, d.id); cargar() } }) { Text("Sacar") }
+                            // Sacar dispositivos pide la huella siempre (como el resto de lo que administra).
+                            if (!d.este) TextButton(onClick = {
+                                pedirHuella("Sacar ${d.modelo}") { scope.launch { Central.sacarMiDispositivo(link, d.id); cargar() } }
+                            }) { Text("Sacar") }
                         }
                     }
                 }

@@ -45,7 +45,7 @@ Persona (Mamá)  ── usuario + contraseña, rol, permisos
 | **Cambiar de celular o sumar otro** | Umbral pide usuario y contraseña; la Central registra el dispositivo nuevo y le da sus claves. No hace falta otra invitación. |
 | **Se borró la app** | Igual: entra con usuario y contraseña. |
 | **Panel web** | Las personas administradoras entran con su usuario. |
-| **Huella no disponible** | Si el celular no tiene biometría ni bloqueo de pantalla, Umbral pide la contraseña al abrir. |
+| **Huella no disponible** | Si el celular no tiene biometría ni bloqueo de pantalla, no hay con qué proteger la clave: Umbral abre sin pedir nada (ver *Límites de Android*). La contraseña se pide sólo si la clave ya no se puede leer, por ejemplo porque se sacó el bloqueo de pantalla después de protegerla. |
 
 **La contraseña no se pide cada vez que se abre la app:** eso lo resuelve la huella.
 
@@ -88,7 +88,9 @@ Para que la clave principal quede protegida por biometría, los avisos tienen qu
 | **Rostro** | Para liberar una llave del Keystore, Android exige biometría *fuerte*. Muchos celulares tienen reconocimiento facial *débil* (con la cámara común) | En Android 11 o posterior, el rostro débil no aparece como opción. En Android 8 a 10 se acepta para desbloquear, pero como no libera la llave, Umbral pide además el PIN del celular. |
 | **Respaldo con PIN o patrón** | La combinación «biometría fuerte o PIN del celular» no está soportada en Android 9 y 10 (API 28–29) | El PIN del celular sirve en todas las versiones: también libera la llave. |
 | **Huellas nuevas** | La llave tiene validez por tiempo (30 s), y esas llaves Android no las invalida al sumar una huella (`setInvalidatedByBiometricEnrollment` sólo aplica a las de uso por operación) | Nada: sigue andando. |
-| **Se saca el bloqueo de pantalla** | Android borra la llave protegida | Umbral avisa y pide entrar de nuevo con usuario y contraseña (el dispositivo viejo queda en la lista de dispositivos de la persona, para sacarlo). |
+| **Se saca el bloqueo de pantalla** | Android borra la llave protegida | Al abrir, Umbral se da cuenta sin pedir la huella (el celular ya no tiene bloqueo de pantalla, o la llave no existe) y ofrece «Entrar con mi usuario» (el dispositivo viejo queda en la lista de dispositivos de la persona, para sacarlo). Un miembro migrado que todavía no había creado su usuario ve que necesita una invitación nueva. |
+| **Android mata la app en segundo plano** | Al volver desde Recientes, la Activity se recrea con su estado guardado, pero la clave desbloqueada ya no está en memoria | Umbral no confía en el «desbloqueada» guardado si el proceso es otro: pide la huella de nuevo. |
+| **Respaldo de Android** | Las llaves del Keystore no se respaldan | Las preferencias con las claves (`wol.xml`) y la copia de las cámaras quedan fuera del respaldo y del traspaso a otro celular. Si igual llega un texto cifrado que no se puede leer (un respaldo de una versión anterior), se trata como la llave perdida: «Entrar con mi usuario». |
 | **Sin biometría ni bloqueo de pantalla** | No se puede proteger la clave con el Keystore | La clave completa se guarda con la llave simple, sin pedir nada al abrir. |
 
 **Cómo se cifra** (`Cofre.kt`):
@@ -99,7 +101,7 @@ Para que la clave principal quede protegida por biometría, los avisos tienen qu
 
 **Pantalla de bloqueo:**
 - muestra el nombre de la casa y el botón «Usar huella»;
-- tiene la opción «Entrar con contraseña»;
+- si la llave se perdió, en lugar de «Usar huella» ofrece «Entrar con mi usuario»;
 - mientras está bloqueada no se ve nada: tampoco en la vista de apps recientes (`FLAG_SECURE` en esa pantalla).
 
 ## Cambios en la Central
@@ -126,6 +128,12 @@ Para que la clave principal quede protegida por biometría, los avisos tienen qu
 - **Todas las rutas sin clave** cuentan para el bloqueo por IP y exigen `X-Central-App` sin `Origin`, como `/vincular`. La del panel es la excepción: viene del navegador, y la protegen el chequeo de `Host`/`Origin` y el bloqueo por intentos que ya existen.
 - **Clave de avisos:** la Central la reconoce y rechaza con 403 `clave_de_avisos` cualquier ruta que no sea `GET /novedades`.
 - **Primer celular de una casa vacía:** el vínculo automático (`/vincular`) también le pide crear usuario y contraseña.
+
+**La clave fija del QR de la Central (desde la 1.7):**
+- **La clave de celulares del QR (`wolcentral://vincular`) ya no sirve para nada:** la API responde 401 y la pasarela, error, igual que con una clave desconocida. No es de ninguna persona, así que no tenía permisos propios ni se cortaba al sacar a alguien (hallazgo B3 del QA de la 2.3).
+- Un celular que todavía estaba vinculado sólo con esa clave (anterior a la 1.6) entra con una invitación, o con su usuario si ya lo tiene.
+- Umbral 2.3 no acepta más ese QR al escanear, y la administración nativa ya no muestra «Mostrar código» ni «Cambiar clave».
+- **La clave de administración del QR** sigue sirviendo sólo para el panel web: restablecer la contraseña de un administrador cuando es el último (ver *Contraseña olvidada*).
 
 **Novedades:**
 - `dispositivo_nuevo`: para la persona y para los administradores;
@@ -157,5 +165,5 @@ Para que la clave principal quede protegida por biometría, los avisos tienen qu
 
 - **Biometría:** probar la huella en un celular con Android 9 o 10 y en uno con Android 11 o posterior, y comprobar que se use el respaldo que corresponde en cada uno.
 - **Rostro:** probar en un celular con reconocimiento facial débil y en uno con rostro fuerte, y comprobar en cada caso si aparece como opción.
-- **Huella nueva:** agregar una huella al celular y comprobar que Umbral pida la contraseña una vez y siga funcionando.
+- **Huella nueva:** agregar una huella al celular y comprobar que Umbral siga funcionando sin pedir la contraseña (la llave por tiempo no se invalida al sumar huellas; ver *Límites de Android*).
 - **Avisos con la app bloqueada:** que sigan llegando con la clave de avisos, sin abrir la app.
