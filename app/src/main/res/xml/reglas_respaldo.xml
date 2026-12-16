@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Respaldo de Android hasta la 11 (android:fullBackupContent). Las claves de la Central y de los Monitores (wol.xml) y la copia de las cámaras (camaras_modulo.xml)
+  no van al respaldo: están cifradas con llaves del Keystore de este celular, que no se respaldan, así que en otro
+  celular no sirven (y las versiones anteriores a la 2.3 las guardaban en claro).
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="wol.xml" />
+    <exclude domain="sharedpref" path="camaras_modulo.xml" />
+</full-backup-content>

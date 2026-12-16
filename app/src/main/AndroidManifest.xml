@@ -14,8 +14,11 @@
     </queries>
 
     <!-- usesCleartextTraffic: la API del Monitor del sistema es HTTP dentro de la red local (con clave). -->
+    <!-- Respaldo: las claves (wol.xml) quedan afuera; ver res/xml/reglas_respaldo.xml y reglas_extraccion.xml. -->
     <application
         android:allowBackup="true"
+        android:fullBackupContent="@xml/reglas_respaldo"
+        android:dataExtractionRules="@xml/reglas_extraccion"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.Wol"
