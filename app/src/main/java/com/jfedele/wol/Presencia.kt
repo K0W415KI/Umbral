@@ -19,7 +19,9 @@ class Presencia(context: Context, params: WorkerParameters) : CoroutineWorker(co
     override suspend fun doWork(): Result {
         val link = PcRepository(applicationContext).loadCentral() ?: return Result.success()
         Central.enWifi = WakeOnLan.currentBroadcast(applicationContext) != null
-        val yo = (Central.grupo(link) as? CentralResult.Ok)?.value?.yo
+        // Con la clave de avisos (Central 1.7+) alcanza con un pedido: la respuesta dice quién es y la Central anota
+        // dónde está. Con un vínculo anterior, hace falta preguntar el grupo para saber quién es.
+        val yo = if (link.claveAvisos != null) null else (Central.grupo(link) as? CentralResult.Ok)?.value?.yo
         Avisos.revisar(applicationContext, link, yo)
         return Result.success()
     }

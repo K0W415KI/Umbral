@@ -14,6 +14,9 @@ import java.net.URLDecoder
  * y consulta su Monitor del sistema.
  * @param hosts Direcciones de la Central en el orden en que se prueban (la que respondió última va primero).
  * @param pasarela Puerto de la pasarela de video de las cámaras.
+ * @param key Clave completa de este dispositivo (Central 1.7+) o la del QR.
+ * @param claveAvisos Clave que sólo lee novedades (Central 1.7+): la usa el trabajo en segundo plano. Null si todavía no
+ *   se pidió (vínculos anteriores a la 2.3).
  */
 data class CentralLink(
     val name: String,
@@ -21,9 +24,11 @@ data class CentralLink(
     val port: Int,
     val key: String,
     val pasarela: Int = Central.DEFAULT_PASARELA,
+    val claveAvisos: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("name", name).put("hosts", JSONArray(hosts)).put("port", port).put("key", key).put("pasarela", pasarela)
+        .apply { claveAvisos?.let { put("claveAvisos", it) } }
 
     companion object {
         fun fromJson(o: JSONObject?): CentralLink? {
@@ -35,6 +40,7 @@ data class CentralLink(
             return CentralLink(
                 o.optString("name", "Central"), hosts, o.optInt("port", Central.DEFAULT_PORT), key,
                 o.optInt("pasarela", Central.DEFAULT_PASARELA),
+                o.optString("claveAvisos", "").ifBlank { null },
             )
         }
     }
@@ -162,9 +168,16 @@ object Central {
     suspend fun sacarMiembro(link: CentralLink, id: String): CentralResult<Unit> =
         request(link, "DELETE", "/api/v1/grupo/$id") { }
 
-    /** Novedades posteriores a [desde] para los avisos: el último número que tiene la Central y la lista. */
-    suspend fun novedades(link: CentralLink, desde: Long): CentralResult<Pair<Long, List<NovedadCentral>>> =
-        request(link, "GET", "/api/v1/novedades/$desde") { Avisos.parse(it) }
+    /**
+     * Novedades posteriores a [desde] para los avisos, con la clave de avisos si la hay (es la que usa el trabajo en
+     * segundo plano: no hace falta desbloquear la clave completa).
+     */
+    suspend fun novedades(link: CentralLink, desde: Long): CentralResult<LoteNovedades> =
+        request(link, "GET", "/api/v1/novedades/$desde", clave = link.claveAvisos ?: link.key) { Avisos.parse(it) }
+
+    /** Pide la clave de avisos para este dispositivo (los vinculados antes de la Central 1.7 no la tienen). */
+    suspend fun pedirClaveAvisos(link: CentralLink): CentralResult<String> =
+        request(link, "POST", "/api/v1/grupo/yo/avisos") { JSONObject(it).getString("claveAvisos") }
 
     /** Las cámaras (con direcciones y credenciales, si la clave es de un miembro). El texto tal cual, para el módulo. */
     suspend fun camaras(link: CentralLink): CentralResult<String> =
@@ -172,7 +185,7 @@ object Central {
 
     /** Prueba cada dirección de la Central. Nunca tira excepción. */
     private suspend fun <T> request(
-        link: CentralLink, method: String, path: String, body: String? = null, parse: (String) -> T,
+        link: CentralLink, method: String, path: String, body: String? = null, clave: String = link.key, parse: (String) -> T,
     ): CentralResult<T> =
         withContext(Dispatchers.IO) {
             for (host in orden(link)) {
@@ -183,7 +196,7 @@ object Central {
                     conn.readTimeout = 10_000          // la Central consulta a la PC antes de responder
                     conn.useCaches = false
                     conn.requestMethod = method
-                    conn.setRequestProperty("Authorization", "Bearer ${link.key}")
+                    conn.setRequestProperty("Authorization", "Bearer $clave")
                     conn.setRequestProperty("Accept", "application/json")
                     conn.setRequestProperty("X-Central-Lugar", lugar(host))
                     if (body != null) {
@@ -196,12 +209,12 @@ object Central {
                         conn.doOutput = true; conn.setFixedLengthStreamingMode(0); conn.outputStream.close()
                     }
                     when (val code = conn.responseCode) {
-                        200, 202 -> {
+                        200, 201, 202 -> {
                             val text = conn.inputStream.bufferedReader().use { it.readText() }
                             return@withContext CentralResult.Ok(parse(text), host)
                         }
                         401 -> return@withContext CentralResult.Unauthorized
-                        400, 403, 409 -> {
+                        400, 403, 404, 409, 410, 429 -> {
                             val e = runCatching { JSONObject(conn.errorStream.bufferedReader().use { it.readText() }) }.getOrNull()
                             return@withContext CentralResult.Rejected(code, e?.optString("error").orEmpty(), e?.optString("detalle").orEmpty())
                         }

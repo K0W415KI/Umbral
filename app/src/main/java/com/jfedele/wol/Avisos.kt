@@ -24,6 +24,9 @@ data class NovedadCentral(
     val miembro: String?,
 )
 
+/** Lo que devuelve `GET /api/v1/novedades`: el último número, quién soy en la casa (Central 1.7+) y las nuevas. */
+data class LoteNovedades(val ultimo: Long, val yo: String?, val novedades: List<NovedadCentral>)
+
 /** Canal de Android de cada tipo de aviso: cada uno se puede silenciar aparte desde los ajustes del celular. */
 enum class CanalAviso(val id: String, val nombre: String, val descripcion: String, val importancia: Int) {
     EQUIPOS("equipos", "Equipos", "Una PC se encendió o el Monitor marcó un problema grave", NotificationManager.IMPORTANCE_DEFAULT),
@@ -35,7 +38,8 @@ enum class CanalAviso(val id: String, val nombre: String, val descripcion: Strin
     companion object {
         fun de(tipo: String): CanalAviso = when {
             tipo.startsWith("central_") -> CENTRAL
-            tipo == "llego" || tipo == "salio" || tipo == "miembro_nuevo" -> CASA
+            tipo == "llego" || tipo == "salio" || tipo == "miembro_nuevo" || tipo == "dispositivo_nuevo" ||
+                tipo == "intentos_fallidos" || tipo == "contrasena_cambiada" -> CASA
             tipo.startsWith("camara") -> CAMARAS
             else -> EQUIPOS
         }
@@ -50,7 +54,7 @@ object Avisos {
     private const val PREFS = "avisos"
     private const val ULTIMA = "ultimaNovedad"
 
-    fun parse(json: String): Pair<Long, List<NovedadCentral>> {
+    fun parse(json: String): LoteNovedades {
         val o = JSONObject(json)
         val a = o.optJSONArray("novedades")
         val lista = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.map {
@@ -59,7 +63,7 @@ object Avisos {
                 it.optString("nivel", "info"), if (it.isNull("miembro")) null else it.optString("miembro"),
             )
         }
-        return o.optLong("ultimo") to lista
+        return LoteNovedades(o.optLong("ultimo"), if (o.isNull("yo")) null else o.optString("yo").ifBlank { null }, lista)
     }
 
     /** Qué mostrar: las novedades nuevas menos las que hablan de este mismo celular (no te avisa que llegaste vos). */
@@ -68,18 +72,19 @@ object Avisos {
 
     /**
      * Pide las novedades nuevas y las notifica. La primera vez sólo aprende hasta dónde llegó (no muestra el historial).
-     * Si la Central se reinició y numera desde menos, vuelve a empezar desde su último número.
+     * Si la Central se reinició y numera desde menos, vuelve a empezar desde su último número. Quién es este celular
+     * en la casa lo dice la respuesta (Central 1.7+); si no, [yo].
      */
-    suspend fun revisar(context: Context, link: CentralLink, yo: String?) {
+    suspend fun revisar(context: Context, link: CentralLink, yo: String? = null) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val ultima = prefs.getLong(ULTIMA, -1L)
         val r = Central.novedades(link, ultima.coerceAtLeast(0)) as? CentralResult.Ok ?: return
-        val (ultimo, nuevas) = r.value
+        val (ultimo, quien, nuevas) = r.value
         if (ultima < 0 || ultimo < ultima) {
             prefs.edit().putLong(ULTIMA, ultimo).apply()
             return
         }
-        aMostrar(nuevas, yo).takeLast(MAX_POR_VEZ).forEach { notificar(context, it) }
+        aMostrar(nuevas, quien ?: yo).takeLast(MAX_POR_VEZ).forEach { notificar(context, it) }
         prefs.edit().putLong(ULTIMA, maxOf(ultimo, nuevas.maxOfOrNull { it.id } ?: ultima)).apply()
     }
 

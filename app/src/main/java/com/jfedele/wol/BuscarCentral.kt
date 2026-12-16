@@ -120,6 +120,7 @@ object BuscarCentral {
         CentralLink(
             c.optString("nombre", "Central"), hosts, c.optInt("puerto", Central.DEFAULT_PORT), clave,
             c.optInt("pasarela", Central.DEFAULT_PASARELA),
+            o.optString("claveAvisos", "").ifBlank { null },
         )
     }.getOrNull()
 

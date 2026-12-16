@@ -96,7 +96,16 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
             when (val r = Central.grupo(link)) {
                 is CentralResult.Ok -> {
                     estado.soyAdmin = r.value.administro && r.value.yo != null
-                    Avisos.revisar(ctx, link, r.value.yo)
+                    // Vínculos anteriores a la Central 1.7: piden su clave de avisos (una Central vieja contesta 404).
+                    var actual = link
+                    if (link.claveAvisos == null && r.value.yo != null) {
+                        (Central.pedirClaveAvisos(link) as? CentralResult.Ok)?.let { ok ->
+                            actual = link.copy(claveAvisos = ok.value)
+                            estado.central.value = actual
+                            repo.saveCentral(actual)
+                        }
+                    }
+                    Avisos.revisar(ctx, actual, r.value.yo)
                 }
                 is CentralResult.Rejected -> if (r.code == 403) hacerseMiembro(link)?.let { nuevo ->
                     estado.central.value = nuevo
