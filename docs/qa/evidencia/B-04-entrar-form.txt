@@ -1,0 +1,7 @@
+Entrar con tu usuario [166,648][818,736]
+Buscando la Central en este Wi-Fi… [166,780][826,835]
+Usuario [210,923][375,989]
+Contraseña [210,1121][465,1187]
+Olvidé mi contraseña [199,1292][585,1347]
+Cancelar [516,1490][682,1545]
+Entrar [770,1490][881,1545]

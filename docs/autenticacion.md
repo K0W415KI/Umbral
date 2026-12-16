@@ -133,7 +133,7 @@ Para que la clave principal quede protegida por biometría, los avisos tienen qu
 - **La clave de celulares del QR (`wolcentral://vincular`) ya no sirve para nada:** la API responde 401 y la pasarela, error, igual que con una clave desconocida. No es de ninguna persona, así que no tenía permisos propios ni se cortaba al sacar a alguien (hallazgo B3 del QA de la 2.3).
 - Un celular que todavía estaba vinculado sólo con esa clave (anterior a la 1.6) entra con una invitación, o con su usuario si ya lo tiene.
 - Umbral 2.3 no acepta más ese QR al escanear, y la administración nativa ya no muestra «Mostrar código» ni «Cambiar clave».
-- **La clave de administración del QR** sigue sirviendo sólo para el panel web: restablecer la contraseña de un administrador cuando es el último (ver *Contraseña olvidada*).
+- **La clave de administración del QR** («Administrar desde otro equipo», `#clave=…`) sirve sólo para el panel: administrar la Central y restablecer la contraseña de un administrador, incluido el último (ver *Contraseña olvidada*). No tiene permisos de persona: no enciende equipos, no lista ni mueve cámaras y la pasarela no la acepta.
 
 **Novedades:**
 - `dispositivo_nuevo`: para la persona y para los administradores;

@@ -1,0 +1,6 @@
+12-16 11:33:11.938  2021 15698 I PFTBT   : Initiating full-data transport backup of com.jfedele.wol token: 532543746
+12-16 11:33:12.068  2021 15700 I file_backup_helper:    Name: apps/com.jfedele.wol/_manifest
+12-16 11:33:12.074 15500 15519 I file_backup_helper:    Name: apps/com.jfedele.wol/f/profileInstalled
+12-16 11:33:12.075 15500 15519 I file_backup_helper:    Name: apps/com.jfedele.wol/sp/bloqueo.xml
+12-16 11:33:12.087  2021 15698 I PFTBT   : Unbinding agent in com.jfedele.wol
+bloqueo.xml

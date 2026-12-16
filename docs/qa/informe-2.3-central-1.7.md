@@ -1,6 +1,154 @@
-**Veredicto: NO APTO.** Hay 3 hallazgos bloqueantes, los tres reproducidos ejecutando código: (1) si Android mata a Umbral en segundo plano y después la recrea, se abre sin pedir la huella y le manda a la Central la clave falsa `(bloqueada)`; (2) si la persona saca el bloqueo de pantalla, Umbral queda trabada en «Usar huella» y no ofrece volver a entrar; (3) la clave fija del QR de la Central se saltea los permisos por persona y no se corta al sacar a nadie. Además hay 5 hallazgos mayores, entre ellos la enumeración de usuarios por el bloqueo, que el diseño prohíbe de forma explícita.
+**Veredicto (re-QA del 16/12/2026, en la PC con emulador): NO APTO.** Los 3 bloqueantes y los 5 mayores están corregidos, cada uno con su test. En el emulador aparecieron 2 problemas más (B1 bis y B2 bis), que también quedaron corregidos. No queda ningún defecto conocido abierto que impida publicar. El NO APTO viene de lo que el emulador no puede probar y el criterio de salida exige en un celular real:
+- el invitado real por Tailscale (prueba 7);
+- el rostro «débil» en Android 9 o 10 (prueba 1.3);
+- el Keystore por hardware;
+- las reglas de respaldo de Android 12 o posterior.
+
+La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celulares, el veredicto pasa a APTO sin cambiar código.
 
 # Informe de QA: Umbral 2.3.0 y Umbral Central 1.7.0
+
+## 0. Re-QA del 16/12/2026 (PC de escritorio con emulador)
+
+- **Código probado:** Umbral `fbe76a4` y Central `96e3de6`, rama `claude/epic-ramanujan-gc4iuw` en los dos repos (PR K0W415KI/Umbral#10 y K0W415KI/Umbral-Central#7).
+- **Emuladores** (imágenes Google APIs x86_64, con WHPX):
+  - **A:** `UmbralA_API30`, Android 11 (API 30), PIN y huella;
+  - **B:** `UmbralB_API29`, Android 10 (API 29), PIN y huella.
+- **Central:** la Central real en la JVM de la PC (`ArnesVivoTest`, que no se commitea; lo levanta `build/correr-arnes.sh` en el repo de la Central). Escucha en 48812 (casa), 48813 (Tailscale) y 48814 (pasarela), y anuncia `10.0.2.2` (la PC vista desde el emulador) y `127.0.0.1`. Arranca con los datos de una 1.6: Juan (administrador) y Mamá, migrados, y la cuenta única del panel.
+- **Lo que se armó para probar** (sólo en esta PC, nada de esto está en los repos):
+  - **Tailscale:** no se puede emular. Umbral sólo comprueba que el paquete `com.tailscale.ipn` esté instalado, así que se instaló en los dos emuladores un APK vacío con ese nombre.
+  - **Puerto de entrada:** «Entrar con tu usuario» usa el puerto por defecto (47812), y se reenvió 47812 → 48813 en la PC.
+  - **Migración:** el vínculo de Juan se cargó en A como lo dejaba la 2.2 (clave en claro, con `run-as`) para probar que la 2.3 lo migra.
+- **Evidencia:** [`docs/qa/evidencia/`](evidencia/). Cada paso tiene una captura (`.png`) y el texto de la pantalla (`.txt`, con `uiautomator dump`).
+  - Las pantallas con `FLAG_SECURE` (la de bloqueo y la huella) salen en negro: de esas queda sólo el `.txt`, y que no se puedan capturar es justamente lo que se pide.
+  - El prefijo de cada archivo es el emulador (A o B). Después va la prueba: `pN` es la prueba manual N de la sección 4 y `fN` el flujo completo N.
+
+### 0.1 Estado de cada hallazgo
+
+| # | Estado | Commit | Test |
+|---|---|---|---|
+| B1 | **Corregido.** No se confía en el `bloqueada` guardado si el proceso es otro. `Central` no manda nunca `SIN_CLAVE`: devuelve `CentralResult.Bloqueada` sin pedir nada. | Umbral `0ec0680` | `RecreadaTest` (4); `E2EContraCentralTest.f_` contra la Central viva |
+| B1 bis | **Corregido** (lo encontró el emulador). Con «No conservar actividades», Android destruye la Activity sin matar el proceso, y la regla de los 5 minutos se perdía: no volvía a pedir la huella nunca. | Umbral `edbda5d` | `RecreadaTest.recreadaEnElMismoProcesoDespuesDeCincoMinutosPideLaHuella` |
+| B2 | **Corregido.** Sin pedir identificarse, detecta que falta el bloqueo de pantalla (`isDeviceSecure`) o que la llave no existe (`getKey` en null) y ofrece «Entrar con mi usuario». Al miembro migrado sin usuario le dice que necesita una invitación nueva. | Umbral `0ec0680` | `BloqueoSinCredencialTest` (4) |
+| B2 bis | **Corregido** (lo encontró el emulador). Sin PIN y con una huella todavía registrada, al volver a entrar la clave nueva se cifraba con la llave protegida perdida. Resultado: «Entrar con mi usuario» en cada apertura. | Umbral `30f70fc` | `BloqueoSinCredencialTest` (2 más) |
+| B3 | **Corregido.** Decisión del usuario: **la clave de celulares del QR se rechaza** en la API (401 `clave`) y en la pasarela (`ERROR clave`), igual que una desconocida. La de administración del QR sirve sólo para el panel y no tiene permisos de persona. Umbral deja de aceptar `wolcentral://`, y ni la Central ni el panel muestran más ese QR. Está documentado en `docs/autenticacion.md` y en el README de la Central. | Central `f0ba809`, Umbral `0beb2cd` | `HallazgosQaTest.laClaveDelQrNoSaltaLosPermisos`, `laClaveCelularDelQrDa401…`; `QrDeLaCentralTest` |
+| M1 | **Corregido.** Con usuario bloqueado, inexistente o con la contraseña mala, la respuesta es la misma: 401 `credenciales`, con el mismo texto y el mismo PBKDF2 (contra un hash ficticio si el usuario no existe). | Central `a23c261` | `HallazgosQaTest` (2, el del tiempo con las 120 000 iteraciones reales) |
+| M2 | **Corregido.** Con `#clave=`, el panel ofrece «Restablecer la contraseña de un administrador». | Central `c522a37` | `HallazgosQaTest` (2); probado en el navegador contra la Central viva |
+| M3 | **Corregido.** `wol.xml` y `camaras_modulo.xml` quedan fuera del respaldo (`fullBackupContent` y `dataExtractionRules`). Un texto restaurado que no se puede leer se trata como llave perdida. | Umbral `cb11a8a` | `RespaldoTest` (3) |
+| M4 | **Corregido.** Con el grupo ilegible no se reconoce a nadie y no se escribe nada encima. Se guarda una copia en `grupoIlegible`, y `/vincular` y el panel responden 503 `grupo_ilegible`, que el panel muestra como problema grave. Queda en el backlog de la Central cómo salir de ese estado. | Central `7302a96` | `GrupoIlegibleTest` |
+| M5 | **Corregido.** Sin modo «streaming» en los pedidos sin clave, y `Http.leer` lee siempre el cuerpo del error. | Umbral `a44a15f` | `MotivoDelRechazoTest` (3), `E2EContraCentralTest.b_`/`c_`, y en los dos emuladores |
+| m6 | Corregido: el texto desapareció con M1. | Central `a23c261` | — |
+| m7 | Corregido: «Sacar» en «Mis dispositivos» pide la huella. | Umbral `f832138` | Emulador A (`A-17`) |
+| m11 | Corregido: `autenticacion.md` ya no se contradice (huella nueva: sigue andando). | Umbral `f832138` | Emulador A y B (prueba 2) |
+| m1, m3, m4, m5, m8 | Quedan para la versión siguiente, en el `BACKLOG.md` de la Central. | Central `96e3de6` | — |
+| m2, m9, m10 | Quedan para la versión siguiente, en el `BACKLOG.md` de Umbral. m2 lo cubren las notas del release. | Umbral `f832138` | — |
+| n1 (nuevo) | Menor, en el backlog. Sin permiso de presencia, los demás figuran «Se conectó hace 20803 días»: el `ultimo` nulo se muestra como 1970. | — | Emulador B (`B-08`) |
+| n2 (nuevo) | Menor, en el backlog. En el emulador, la pestaña Casa dijo dos veces «La Central no responde» en la primera carga, recién vinculado, y con «Actualizar» anduvo. Hay que ver si pasa en un celular. | — | Emulador A y B |
+
+**Suites:**
+- Umbral `testDebugUnitTest`: 127 tests, 0 fallan. Hay 6 salteados: el E2E, que sólo corre con la Central viva. Con la Central viva, el E2E pasa 6 de 6.
+- Central `:app:testDebugUnitTest`: 140 tests, 0 fallan. Hay 1 salteado: el arnés, que sólo corre con `ARNES_VIVO=1`.
+- `assembleDebug` compila en los dos repos.
+- No se commitearon cambios a `screenshots/`: las capturas cambiaron sólo por cómo dibuja esta PC.
+
+### 0.2 Pruebas manuales en los emuladores
+
+| Prueba (sección 4) | A, Android 11 | B, Android 10 |
+|---|---|---|
+| 1.1 «Usar huella» abre | ✅ `A-01`, `A-02` | ✅ `B-12` |
+| 1.2 Apagar «Pedir huella al abrir»: abre sin pedir nada (la clave pasa a `s1:`) | ✅ `A-10`, `A-11` | ✅ `B-19` |
+| 1.3 Rostro «débil» con PIN de respaldo | — (Android 11 no lo ofrece) | ⏳ **No se puede emular** |
+| 1.4 6 minutos en segundo plano, mismo proceso: pide la huella | ✅ `A-23` (pid 9478 antes y después) | ✅ `B-24` (pid 16895) |
+| 2 Huella nueva: abre con ella sin pedir la contraseña | ✅ `A-20`, `A-21` | ✅ `B-23` |
+| 3 Sacar el PIN: «Entrar con mi usuario»; vuelve a entrar y no queda en círculo | ✅ `A-27`, `A-28`, `A-30` (círculo: `A-29`, corregido como B2 bis) | ✅ `B-25`, `B-26` |
+| 3b PIN puesto de nuevo: desbloquea con el PIN y la clave vuelve a `p1:` con una llave nueva | ✅ `A-31` | — |
+| 4 401: código cambiado → «La invitación no es válida…» | (por E2E) | ✅ `B-03` |
+| 4 401: contraseña mala → «Usuario o contraseña incorrectos.» | ✅ `A-14` | ✅ `B-05` |
+| 5 «No conservar actividades», volver enseguida desde Recientes: sigue abierta (regla de los 5 minutos) | ✅ `A-24` | ✅ `B-12` |
+| 5 Proceso matado en segundo plano, volver desde Recientes: pide la huella | ✅ `A-25` | ✅ `B-13` |
+| 6 Avisos con la app cerrada (proceso matado) y el celular bloqueado | ✅ `A-26`: «Entraste desde un dispositivo nuevo», un solo pedido, con la clave de avisos | ✅ `B-14`: «Hubo intentos fallidos…», un solo pedido, con la clave de avisos |
+| 7 Invitado real por Tailscale | ⏳ **No se puede emular** | ⏳ |
+| 8 Respaldo y restauración (`bmgr`, transporte local) | ✅ `A-12`, `A-13`: van `bloqueo.xml` y `avisos.xml`, no va `wol.xml`; restaurado, sin casa | ✅ `B-20`, `B-21`. Además, una clave restaurada sin su llave ofrece entrar sin pedirle nada a la Central: `B-22` |
+| 9 Recientes con la app abierta | ⚠️ se ve el contenido (m10, en el backlog): `A-22` | ⚠️ `B-11` |
+
+**Cómo se forzaron los tiempos:**
+- **1.4:** se adelantó 6 minutos el reloj del emulador.
+- **6:** WorkManager no deja correr un trabajo periódico antes de su horario («executed before schedule»):
+  - en B, el aviso llegó solo, en la corrida de las 11:05, con la app matada y la pantalla apagada;
+  - después, en A y en B, se adelantó el reloj 17 minutos y se forzó el trabajo con `cmd jobscheduler run -f`.
+
+### 0.3 Flujos de punta a punta
+
+1. ✅ **Invitar desde A y unirse desde B con el enlace:**
+   - Juan, migrado desde la 2.2, crea su usuario (`A-03`…`A-05`);
+   - la clave queda `p1:` y la de avisos `s1:`, sin nada en claro;
+   - invita a «Tia Nona» (`A-06`…`A-08`);
+   - B abre el enlace con `am start` y se une (`B-02`, `B-06`, `B-07`).
+2. ✅ **Permisos limitados** (sólo la Notebook, sin cámaras, sin Monitor y sin presencia): B ve sólo la Notebook, sin la pestaña Cámaras y sin dónde están los demás (`B-07`, `B-08`).
+3. ✅ **Entrar con usuario y contraseña desde un celular sin datos:**
+   - A, después de restaurar un respaldo, vuelve a entrar y trae las PC (`A-15`);
+   - en «Mis dispositivos» aparece el anterior y se saca con huella (`A-16`…`A-18`).
+4. ✅ **Recuperar la contraseña:**
+   - Juan genera el código desde A (`A-19`);
+   - B, con los datos borrados, usa «Olvidé mi contraseña», elige una nueva y entra con sus permisos (`B-15`, `B-16`).
+5. ✅ **Salir de la casa** (`B-17`, `B-18`): las tres claves de Tía pasan a dar 401, y B no vuelve a pedirle nada a la Central.
+6. ✅ **Avisos con la app cerrada y bloqueada:** ver la prueba 6.
+7. ✅ **Panel** (navegador contra la Central viva):
+   - con `#clave=<clave de administración>` aparece «Restablecer la contraseña de un administrador» y anda (M2);
+   - `/sesion` con un usuario existente y la contraseña mala, y con uno inexistente, contesta lo mismo (M1).
+
+**Accesos de la Central:** el arnés anota cada credencial que llega y el rol con que se la reconoció (`null` = rechazada).
+- En toda la sesión de emuladores no hubo ni un pedido rechazado de los celulares. Los únicos `null` son los `curl` de control de QA después de «Salir de la casa».
+- Ningún pedido llevó `(bloqueada)`.
+
+### 0.4 Lo que queda para un celular real
+
+Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con Android 11 o posterior y en uno con Android 9 o 10, más los puntos que siguen.
+- **1.3, rostro «débil»** (Android 9 o 10): desbloquear con el rostro. Tiene que pedir además el PIN y abrir.
+- **7, invitado real por Tailscale**, completa:
+  - compartir la Central con otra cuenta de Tailscale;
+  - abrir el enlace desde WhatsApp;
+  - unirse fuera del Wi-Fi;
+  - pasarela y encender;
+  - la IP `100.x` en el tailnet del invitado;
+  - «en casa» con Tailscale prendido.
+- **Keystore por hardware:** repetir 1.1, 2 y 3 en un celular. El emulador usa el Keystore por software, y en particular hay que ver que al sacar el PIN desde Configuración se borre la huella, cosa que `locksettings` no hace.
+- **Respaldo en Android 12 o posterior** (`dataExtractionRules`): en los emuladores sólo se probó `fullBackupContent` (Android 10 y 11).
+- **n2:** fijarse si la primera carga de Casa dice «La Central no responde».
+
+### 0.5 Criterio de salida (sección 5)
+
+| Punto | Estado |
+|---|---|
+| 1. B1, B2 y B3 corregidos con test | ✅ |
+| 2. M1 a M5 corregidos | ✅ (los cinco) |
+| 3. Los tests de `docs/qa/arnes/` pasan y están en los repos | ✅ Central: `HallazgosQaTest` y `GrupoIlegibleTest`. Umbral: `BloqueoSinCredencialTest`, `RecreadaTest` y `E2EContraCentralTest`, que se saltea sin la Central viva y pasa 6 de 6 con ella. |
+| 4. Suites en verde y `assembleDebug` | ✅ Umbral 127 y Central 140 |
+| 5. Pruebas manuales 1 a 7 en un celular con Android 11 o posterior y en uno con Android 9 o 10 | ⏳ En emulador salen todas, salvo la 1.3 y la 7, que no se pueden emular. **Falta en celulares reales.** |
+| 6. Notas del release | ✅ Borrador abajo |
+
+### 0.6 Notas del release (borrador)
+
+> **Umbral Central 1.7.0 y Umbral 2.3.0**
+>
+> **Antes de actualizar:**
+> 1. **Actualizá primero la Central** (1.7.0) y después Umbral (2.3.0) en cada celular. Umbral 2.3 con una Central 1.6 deja de recibir los avisos en segundo plano.
+> 2. En la consola de Tailscale, **desactivá el vencimiento de la clave de la Central** (*Machines › la Central › Disable key expiry*). Si vence, todos los que entran por Tailscale, invitados incluidos, se quedan sin acceso.
+>
+> **Novedades:**
+> - Invitaciones con permisos por persona.
+> - Usuario y contraseña para entrar desde otro celular.
+> - Huella al abrir Umbral.
+> - Panel web con el usuario de cada administrador.
+>
+> **Cambio importante:** el código QR de la Central ya no sirve para vincular celulares. Se entra con una invitación o con el usuario.
+
+---
+
+## Informe original (16/12/2026, NO APTO)
+
+**Veredicto: NO APTO.** Hay 3 hallazgos bloqueantes, los tres reproducidos ejecutando código: (1) si Android mata a Umbral en segundo plano y después la recrea, se abre sin pedir la huella y le manda a la Central la clave falsa `(bloqueada)`; (2) si la persona saca el bloqueo de pantalla, Umbral queda trabada en «Usar huella» y no ofrece volver a entrar; (3) la clave fija del QR de la Central se saltea los permisos por persona y no se corta al sacar a nadie. Además hay 5 hallazgos mayores, entre ellos la enumeración de usuarios por el bloqueo, que el diseño prohíbe de forma explícita.
+
 
 - Ramas: `claude/epic-ramanujan-gc4iuw` en los dos repos (PR K0W415KI/Umbral#10 y K0W415KI/Umbral-Central#7).
 - Código probado: Umbral `4c0188e`, Central `56a4282`. El comportamiento esperado sale de `docs/invitaciones.md` y `docs/autenticacion.md`.
