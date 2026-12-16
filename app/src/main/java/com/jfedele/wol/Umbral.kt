@@ -193,7 +193,17 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
                     onPantallaCompleta = { pantallaCompleta = it },
                 )
             }
-            Pestana.CASA -> CasaPantalla(central, onAdministrar = { estado.administrar.value = true }, modifier = m)
+            Pestana.CASA -> CasaPantalla(
+                central,
+                onAdministrar = { estado.administrar.value = true },
+                onVinculado = { link ->
+                    estado.central.value = link
+                    repo.saveCentral(link)
+                    estado.vinculoNuevo = link
+                    pestana = Pestana.EQUIPOS
+                },
+                modifier = m,
+            )
         }
     }
 }

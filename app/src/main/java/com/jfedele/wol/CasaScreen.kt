@@ -84,7 +84,13 @@ data class CasaUi(
 
 /** Contenedor con estado de la pestaña Casa. */
 @Composable
-fun CasaPantalla(link: CentralLink?, onAdministrar: () -> Unit, modifier: Modifier = Modifier) {
+fun CasaPantalla(
+    link: CentralLink?,
+    onAdministrar: () -> Unit,
+    /** Entró con su usuario desde este celular: hay vínculo nuevo con la Central. */
+    onVinculado: (CentralLink) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var ui by remember { mutableStateOf(CasaUi(cargando = link != null)) }
@@ -121,6 +127,29 @@ fun CasaPantalla(link: CentralLink?, onAdministrar: () -> Unit, modifier: Modifi
         }
     }
 
+    var entrando by remember { mutableStateOf(false) }
+    if (entrando) EntrarDialog(onListo = { entrando = false; onVinculado(it) }, onCancelar = { entrando = false })
+
+    // Crear usuario (quien viene de antes de la 1.7) o cambiar la contraseña.
+    var cuenta by remember { mutableStateOf<Boolean?>(null) }
+    var problemaCuenta by remember { mutableStateOf<String?>(null) }
+    cuenta?.let { crear ->
+        ContrasenaDialog(
+            crearUsuario = crear, problema = problemaCuenta,
+            onGuardar = { usuario, actual, nueva ->
+                scope.launch {
+                    val r = if (crear) Central.crearUsuario(link!!, usuario, nueva) else Central.cambiarContrasena(link!!, actual, nueva)
+                    when (r) {
+                        is CentralResult.Ok -> { cuenta = null; problemaCuenta = null; avisar(r, if (crear) "Listo: tu usuario es «${usuario.trim().lowercase()}»" else "Cambiaste tu contraseña") }
+                        is CentralResult.Rejected -> problemaCuenta = CuentaCasa.mensaje(r.code, r.error, r.detail)
+                        else -> problemaCuenta = "La Central no responde"
+                    }
+                }
+            },
+            onCancelar = { cuenta = null; problemaCuenta = null },
+        )
+    }
+
     var invitando by remember { mutableStateOf(false) }
     if (invitando && link != null) {
         InvitarDialog(link) { creada -> invitando = false; if (creada) scope.launch { cargar() } }
@@ -141,6 +170,9 @@ fun CasaPantalla(link: CentralLink?, onAdministrar: () -> Unit, modifier: Modifi
         onSacar = { m -> scope.launch { avisar(Central.sacarMiembro(link!!, m.id), "${m.nombre} ya no es parte de la casa") } },
         onAdministrar = onAdministrar,
         onInvitar = { invitando = true },
+        onEntrar = { entrando = true },
+        onCrearUsuario = { cuenta = true },
+        onCambiarContrasena = { cuenta = false },
         onRevocarInvitacion = { i -> scope.launch { avisar(Central.revocarInvitacion(link!!, i.id), "Se revocó la invitación de ${i.nombre}") } },
         modifier = modifier,
     )
@@ -159,6 +191,9 @@ fun CasaContent(
     onSacar: (Miembro) -> Unit = {},
     onAdministrar: () -> Unit = {},
     onInvitar: () -> Unit = {},
+    onEntrar: () -> Unit = {},
+    onCrearUsuario: () -> Unit = {},
+    onCambiarContrasena: () -> Unit = {},
     onRevocarInvitacion: (InvitacionPendiente) -> Unit = {},
     ahora: Long = System.currentTimeMillis(),
     modifier: Modifier = Modifier,
@@ -194,10 +229,15 @@ fun CasaContent(
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 when {
                     ui.cargando -> CircularProgressIndicator()
-                    else -> CasaVacia(
-                        if (!hayCentral) "Cuando este celular se vincule con la Central de tu casa, acá vas a ver a todos los que forman parte y quién está en casa."
-                        else ui.problema ?: "Todavía no hay nadie en el grupo.",
-                    )
+                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CasaVacia(
+                            if (!hayCentral) "Cuando este celular se una a la casa, acá vas a ver a todos los que forman parte y quién está en casa. Para unirte, abrí la invitación que te mandaron."
+                            else ui.problema ?: "Todavía no hay nadie en el grupo.",
+                        )
+                        if (!hayCentral) {
+                            OutlinedButton(onClick = onEntrar, modifier = Modifier.heightIn(min = 48.dp)) { Text("¿Ya sos miembro? Entrá con tu usuario") }
+                        }
+                    }
                 }
             }
             return@Scaffold
@@ -228,6 +268,20 @@ fun CasaContent(
                 )
             }
             ui.problema?.let { p -> item { Aviso(p) } }
+            if (grupo.yo != null && !grupo.tieneUsuario) {
+                item {
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Creá tu usuario y contraseña", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(
+                                "Te sirven para entrar desde otro celular sin pedir una invitación.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Button(onClick = onCrearUsuario) { Text("Crear usuario") }
+                        }
+                    }
+                }
+            }
             if (yo != null) {
                 item { Seccion("Vos") }
                 item {

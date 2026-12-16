@@ -70,10 +70,27 @@ data class Miembro(
     val admin: Boolean,
     val lugar: String?,
     val ultimo: Long,
+    /** Lo que sigue lo manda la Central 1.7+ sólo a los administradores. */
+    val usuario: String? = null,
+    val permisos: PermisosCasa? = null,
+    val dispositivos: List<DispositivoCasa> = emptyList(),
 )
 
-/** El grupo de la casa: quién soy yo en él, si administro y todos los miembros. */
-data class Grupo(val yo: String?, val administro: Boolean, val miembros: List<Miembro>)
+/** Un celular o tablet de una persona de la casa. [este]: el que hace el pedido. */
+data class DispositivoCasa(val id: String, val modelo: String, val ultimo: Long, val este: Boolean = false)
+
+/**
+ * El grupo de la casa: quién soy yo en él, si administro y todos los miembros. [tieneUsuario] es false para quien
+ * viene de antes de la Central 1.7 y todavía no creó su usuario; [permisos], lo que puedo ver y usar.
+ */
+data class Grupo(
+    val yo: String?,
+    val administro: Boolean,
+    val miembros: List<Miembro>,
+    val tieneUsuario: Boolean = true,
+    val usuario: String? = null,
+    val permisos: PermisosCasa = PermisosCasa.TODOS,
+)
 
 object Central {
     const val DEFAULT_PORT = 47812
@@ -125,14 +142,25 @@ object Central {
         val o = JSONObject(json)
         val a = o.optJSONArray("miembros") ?: JSONArray()
         val miembros = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { parseMiembro(it) }
-        return Grupo(if (o.isNull("yo")) null else o.optString("yo"), o.optBoolean("administro"), miembros)
+        return Grupo(
+            if (o.isNull("yo")) null else o.optString("yo"), o.optBoolean("administro"), miembros,
+            tieneUsuario = o.optBoolean("tieneUsuario", true),
+            usuario = if (o.isNull("usuario")) null else o.optString("usuario").ifBlank { null },
+            permisos = PermisosCasa.desde(o.optJSONObject("permisos")),
+        )
     }
 
     fun parseMiembro(m: JSONObject) = Miembro(
         id = m.getString("id"), nombre = m.optString("nombre"), modelo = m.optString("modelo"),
         admin = m.optBoolean("admin"), lugar = m.optString("lugar").takeIf { it == "casa" || it == "afuera" },
         ultimo = m.optLong("ultimo"),
+        usuario = if (m.isNull("usuario")) null else m.optString("usuario").ifBlank { null },
+        permisos = m.optJSONObject("permisos")?.let { PermisosCasa.desde(it) },
+        dispositivos = parseDispositivos(m.optJSONArray("dispositivos")),
     )
+
+    fun parseDispositivos(a: JSONArray?): List<DispositivoCasa> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
+        .map { DispositivoCasa(it.getString("id"), it.optString("modelo"), it.optLong("ultimo"), it.optBoolean("este")) }
 
     fun parseDetail(json: String): CentralDetail {
         val o = JSONObject(json)
@@ -167,6 +195,35 @@ object Central {
 
     suspend fun sacarMiembro(link: CentralLink, id: String): CentralResult<Unit> =
         request(link, "DELETE", "/api/v1/grupo/$id") { }
+
+    // ---- Cuenta de cada persona (Central 1.7+) ----
+
+    suspend fun crearUsuario(link: CentralLink, usuario: String, contrasena: String): CentralResult<Unit> =
+        request(link, "POST", "/api/v1/grupo/yo/usuario",
+            JSONObject().put("usuario", usuario.trim().lowercase()).put("contrasena", contrasena).toString()) { }
+
+    suspend fun cambiarContrasena(link: CentralLink, actual: String, nueva: String): CentralResult<Unit> =
+        request(link, "PUT", "/api/v1/grupo/yo/contrasena", JSONObject().put("actual", actual).put("nueva", nueva).toString()) { }
+
+    suspend fun misDispositivos(link: CentralLink): CentralResult<List<DispositivoCasa>> =
+        request(link, "GET", "/api/v1/grupo/yo/dispositivos") { parseDispositivos(JSONObject(it).optJSONArray("dispositivos")) }
+
+    suspend fun sacarMiDispositivo(link: CentralLink, id: String): CentralResult<Unit> =
+        request(link, "DELETE", "/api/v1/grupo/yo/dispositivos/$id") { }
+
+    /** Se va de la casa: las claves de este celular dejan de valer. */
+    suspend fun salirDeLaCasa(link: CentralLink): CentralResult<Unit> =
+        request(link, "DELETE", "/api/v1/grupo/yo") { }
+
+    suspend fun permisos(link: CentralLink, id: String, permisos: PermisosCasa): CentralResult<Miembro> =
+        request(link, "PUT", "/api/v1/grupo/$id", JSONObject().put("permisos", permisos.json()).toString()) { parseMiembro(JSONObject(it)) }
+
+    /** Código de recuperación de contraseña para una persona (administradores). Devuelve el código. */
+    suspend fun codigoRecuperacion(link: CentralLink, id: String): CentralResult<String> =
+        request(link, "POST", "/api/v1/grupo/$id/recuperacion") { JSONObject(it).getString("codigo") }
+
+    suspend fun sacarDispositivo(link: CentralLink, persona: String, id: String): CentralResult<Unit> =
+        request(link, "DELETE", "/api/v1/grupo/$persona/dispositivos/$id") { }
 
     // ---- Invitaciones (Central 1.7+, sólo administradores) ----
 

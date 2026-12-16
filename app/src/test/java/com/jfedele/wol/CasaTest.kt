@@ -27,6 +27,32 @@ class CasaTest {
         assertNull(Central.parseGrupo("""{"yo":null,"administro":true,"miembros":[]}""").yo)
     }
 
+    @Test fun leeElGrupoDeLaCentral17() {
+        val g = Central.parseGrupo(
+            """{"yo":"a","administro":false,"tieneUsuario":false,"usuario":null,
+                "permisos":{"equipos":["pc"],"monitor":false,"camaras":[],"presencia":false},
+                "miembros":[{"id":"a","nombre":"Mamá","modelo":"A14","admin":false,"lugar":null,"ultimo":null,
+                  "usuario":"mama","permisos":{"equipos":"todos"},"dispositivos":[{"id":"d1","modelo":"A14","ultimo":5}]}]}""",
+        )
+        assertFalse(g.tieneUsuario)
+        assertFalse(g.permisos.veCamaras)
+        assertEquals(setOf("pc"), g.permisos.equipos)
+        val m = g.miembros.single()
+        assertEquals("mama", m.usuario)
+        assertNull(m.permisos!!.equipos)
+        assertEquals("A14", m.dispositivos.single().modelo)
+        // Una Central anterior a la 1.7 no manda nada de esto: tiene usuario (no se le pide) y ve todo.
+        val viejo = Central.parseGrupo("""{"yo":"a","administro":true,"miembros":[]}""")
+        assertTrue(viejo.tieneUsuario)
+        assertEquals(PermisosCasa.TODOS, viejo.permisos)
+    }
+
+    @Test fun direccionParaEntrarDesdeUnCelularNuevo() {
+        assertEquals(listOf("100.64.0.10"), direccionesParaEntrar("", "100.64.0.10"))
+        assertEquals(listOf("central.tailnet.ts.net"), direccionesParaEntrar(" central.tailnet.ts.net ", "100.64.0.10"))
+        assertTrue(direccionesParaEntrar("", null).isEmpty())
+    }
+
     @Test fun dondeEstaCadaUno() {
         assertEquals(Donde.CASA, donde(m("casa", 5), ahora))
         assertEquals(Donde.AFUERA, donde(m("afuera", 20), ahora))
