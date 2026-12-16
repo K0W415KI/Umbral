@@ -46,11 +46,19 @@ Para sumar a alguien: en la consola de Tailscale compartí sólo la Central con 
 
 **Actualizaciones:** Umbral avisa cuando hay una versión nueva en Releases y la instala con tu confirmación. La Central se actualiza sola una vez por día.
 
+> **Si venís de la 2.2 (Central 1.6):**
+> 1. **Actualizá primero la Central a 1.7.0** y después Umbral a 2.3.0 en cada celular. Con una Central 1.6, Umbral 2.3 deja de recibir los avisos en segundo plano.
+> 2. En la consola de Tailscale, **desactivá el vencimiento de la clave de la Central** (*Machines › la Central › Disable key expiry*). Si vence, todos los que entran por Tailscale, invitados incluidos, se quedan sin acceso.
+> 3. Al abrir Umbral 2.3, cada persona crea su usuario y contraseña desde *Casa*. Los miembros siguen siendo los mismos y conservan sus permisos.
+> 4. **El código QR de la Central ya no sirve para vincular celulares:** se entra con una invitación o con el usuario.
+
 ## Seguridad
 
 - **Nada sale de casa:** la Central sólo atiende la red local y Tailscale (`100.64.0.0/10`), rechaza pedidos de páginas web (chequeo de `Host` y `Origin`) y bloquea tras 10 intentos fallidos por minuto.
+- **Huella para la clave:** la clave completa de cada celular se guarda cifrada con una llave del Android Keystore, que sólo se libera con la huella o el PIN del celular. Las claves no van al respaldo de Android. Si se saca el bloqueo de pantalla, se vuelve a entrar con usuario y contraseña.
 - **Una clave por celular:** cada dispositivo recibe su propia clave al unirse o entrar (la Central guarda sólo su SHA-256), más una clave de avisos que sólo lee novedades y es la que usa el trabajo en segundo plano. Un administrador saca a una persona o a uno de sus dispositivos.
 - **Invitaciones de un solo uso** que vencen, y **permisos por persona** que controla la Central (no la app).
+- **Usuarios que no se delatan:** con un usuario inexistente, una contraseña mala o un usuario bloqueado por intentos fallidos, la Central contesta lo mismo y tarda lo mismo.
 - **Las contraseñas quedan en la Central:** las del Monitor, las cámaras y el router se guardan en el almacenamiento protegido del celular de la Central y la API nunca las devuelve. El panel web usa PBKDF2.
 - **Router en sólo lectura:** el cliente del router implementa únicamente entrar, leer y salir. Fija el certificado HTTPS del router la primera vez.
 - **APK firmados con la misma clave** desde la 1.1: la Central verifica la firma antes de actualizarse.
