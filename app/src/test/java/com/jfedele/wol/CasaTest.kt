@@ -27,6 +27,39 @@ class CasaTest {
         assertNull(Central.parseGrupo("""{"yo":null,"administro":true,"miembros":[]}""").yo)
     }
 
+    @Test fun leeElGrupoDeLaCentral17() {
+        val g = Central.parseGrupo(
+            """{"yo":"a","administro":false,"tieneUsuario":false,"usuario":null,
+                "permisos":{"equipos":["pc"],"monitor":false,"camaras":[],"presencia":false},
+                "miembros":[{"id":"a","nombre":"Mamá","modelo":"A14","admin":false,"lugar":null,"ultimo":null,
+                  "usuario":"mama","permisos":{"equipos":"todos"},"dispositivos":[{"id":"d1","modelo":"A14","ultimo":5}]}]}""",
+        )
+        assertFalse(g.tieneUsuario)
+        assertFalse(g.permisos.veCamaras)
+        assertEquals(setOf("pc"), g.permisos.equipos)
+        val m = g.miembros.single()
+        assertEquals("mama", m.usuario)
+        assertNull(m.permisos!!.equipos)
+        assertEquals("A14", m.dispositivos.single().modelo)
+        // Una Central anterior a la 1.7 no manda nada de esto: tiene usuario (no se le pide) y ve todo.
+        val viejo = Central.parseGrupo("""{"yo":"a","administro":true,"miembros":[]}""")
+        assertTrue(viejo.tieneUsuario)
+        assertEquals(PermisosCasa.TODOS, viejo.permisos)
+    }
+
+    @Test fun sinPermisoNoSeVenLasPestanas() {
+        assertEquals(Pestana.entries, pestanasVisibles(PermisosCasa.TODOS))
+        assertEquals(listOf(Pestana.CAMARAS, Pestana.CASA), pestanasVisibles(PermisosCasa(equipos = emptySet())))
+        assertEquals(listOf(Pestana.CASA), pestanasVisibles(PermisosCasa(equipos = emptySet(), camaras = emptySet())))
+        assertEquals(Pestana.entries, pestanasVisibles(PermisosCasa(equipos = setOf("pc"), camaras = setOf("c1"))))
+    }
+
+    @Test fun direccionParaEntrarDesdeUnCelularNuevo() {
+        assertEquals(listOf("100.64.0.10"), direccionesParaEntrar("", "100.64.0.10"))
+        assertEquals(listOf("central.tailnet.ts.net"), direccionesParaEntrar(" central.tailnet.ts.net ", "100.64.0.10"))
+        assertTrue(direccionesParaEntrar("", null).isEmpty())
+    }
+
     @Test fun dondeEstaCadaUno() {
         assertEquals(Donde.CASA, donde(m("casa", 5), ahora))
         assertEquals(Donde.AFUERA, donde(m("afuera", 20), ahora))
@@ -36,6 +69,13 @@ class CasaTest {
         assertEquals("Afuera · recién", estadoMiembro(m("afuera", 0), ahora))
         assertEquals("Estuvo en casa · hace 3 h", estadoMiembro(m("casa", 180), ahora))
         assertEquals("Se conectó hace 2 días", estadoMiembro(m(null, 2 * 24 * 60), ahora))
+    }
+
+    /** n1 del re-QA: sin permiso de presencia, «ultimo» llega nulo y se mostraba «Se conectó hace 20803 días». */
+    @Test fun sinPermisoDePresenciaNoInventaUnaFecha() {
+        val sinDatos = m(null, 0).copy(ultimo = 0L)
+        assertEquals("No sabés dónde está", estadoMiembro(sinDatos, ahora))
+        assertEquals(Donde.NO_SE, donde(sinDatos, ahora))
     }
 
     @Test fun enUnWiFiPruebaPrimeroLaRedDeCasa() {

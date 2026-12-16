@@ -1,0 +1,5 @@
+Android 9, adb backup (aplica fullBackupContent). En el celular hay wol.xml y bloqueo.xml; el respaldo contiene:
+apps/com.jfedele.wol/_manifest
+apps/com.jfedele.wol/f/profileInstalled
+apps/com.jfedele.wol/f/profileinstaller_profileWrittenFor_lastUpdateTime.dat
+apps/com.jfedele.wol/sp/bloqueo.xml

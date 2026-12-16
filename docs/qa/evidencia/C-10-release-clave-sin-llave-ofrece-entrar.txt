@@ -1,0 +1,4 @@
+Umbral está bloqueado [167,937][914,1025]
+Casa [484,1047][597,1113]
+La clave de Umbral en este celular ya no se puede leer (se sacó el bloqueo de pantalla o se restauró un respaldo). Volvé a entrar con tu usuario y contraseña. [88,1157][992,1377]
+Entrar con mi usuario [348,1509][733,1564]

@@ -1,0 +1,5 @@
+Mis dispositivos [166,835][679,923]
+Google sdk_gphone_x86_64 (este) [166,984][825,1039]
+Usado recién [166,1039][388,1083]
+Si no reconocés alguno, sacalo y cambiá tu contraseña. [166,1110][914,1198]
+Listo [789,1303][879,1358]

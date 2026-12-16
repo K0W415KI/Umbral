@@ -23,6 +23,8 @@ sealed interface ResultadoVinculo {
     data object CentralVieja : ResultadoVinculo
     /** El vínculo automático es sólo por Tailscale y este celular no llega por ahí (¿Tailscale apagado?). */
     data object SinTailscale : ResultadoVinculo
+    /** La casa ya tiene miembros (Central 1.7+): se entra con una invitación de un administrador. */
+    data object NecesitaInvitacion : ResultadoVinculo
     data class Error(val detalle: String) : ResultadoVinculo
 }
 
@@ -90,15 +92,13 @@ object BuscarCentral {
             c.setRequestProperty("X-Central-App", "wol")
             c.setRequestProperty("Content-Type", "application/json")
             val cuerpo = JSONObject().put("dispositivo", "${Build.MANUFACTURER} ${Build.MODEL}".trim()).toString().toByteArray()
-            c.setFixedLengthStreamingMode(cuerpo.size)
             c.outputStream.use { it.write(cuerpo) }
-            val codigo = c.responseCode
-            val texto = (if (codigo < 400) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            val (codigo, texto) = Http.leer(c)
             when (codigo) {
                 201 -> parseVinculo(texto)?.let { ResultadoVinculo.Ok(it) } ?: ResultadoVinculo.Error("respuesta inesperada")
                 // En las Centrales anteriores a la 1.3.0 la ruta no existe y pide clave.
                 401, 404 -> ResultadoVinculo.CentralVieja
-                403 -> ResultadoVinculo.SinTailscale
+                403 -> if (texto.contains("necesita_invitacion")) ResultadoVinculo.NecesitaInvitacion else ResultadoVinculo.SinTailscale
                 429 -> ResultadoVinculo.Error("demasiados intentos: esperá un minuto")
                 else -> ResultadoVinculo.Error("la Central respondió $codigo")
             }
@@ -120,6 +120,7 @@ object BuscarCentral {
         CentralLink(
             c.optString("nombre", "Central"), hosts, c.optInt("puerto", Central.DEFAULT_PORT), clave,
             c.optInt("pasarela", Central.DEFAULT_PASARELA),
+            o.optString("claveAvisos", "").ifBlank { null },
         )
     }.getOrNull()
 

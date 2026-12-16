@@ -1,0 +1,7 @@
+12-16 11:04:56.422   525  7689 I PFTBT   : Initiating full-data transport backup of com.jfedele.wol token: 1137216002
+12-16 11:04:56.439   525  7691 I file_backup_helper:    Name: apps/com.jfedele.wol/_manifest
+12-16 11:04:56.444  7530  7550 I file_backup_helper:    Name: apps/com.jfedele.wol/sp/bloqueo.xml
+12-16 11:04:56.444  7530  7550 I file_backup_helper:    Name: apps/com.jfedele.wol/sp/avisos.xml
+12-16 11:04:56.462   525  7689 I PFTBT   : Unbinding agent in com.jfedele.wol
+12-16 11:05:38.931   525  1404 D BackupManagerService: restoreFinished packageName=com.jfedele.wol
+12-16 11:05:38.934   525  1404 D BackupManagerService: Restore complete, killing host process of com.jfedele.wol

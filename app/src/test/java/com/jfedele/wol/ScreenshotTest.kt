@@ -107,6 +107,36 @@ class ScreenshotTest {
         )
     }
 
+    @Test fun unirseDark() = shot("14_unirse", true) {
+        UnirseContent(
+            Invitacion("Casa Fedele", listOf("100.64.0.10"), 47812, "c".repeat(32)),
+            reemplaza = null, paso = PasoUnirse.DATOS, problema = null,
+        )
+    }
+
+    @Test fun invitarDark() = shot("15_invitar", true) {
+        InvitarForm(
+            equipos = listOf(Elegible("pc", "PC-ESCRITORIO"), Elegible("nb", "Notebook")),
+            camaras = listOf(Elegible("c1", "Entrada"), Elegible("c2", "Patio")),
+            enviando = false, problema = null, onCancelar = {}, onInvitar = { _, _, _, _ -> },
+        )
+    }
+
+    @Test fun invitacionCreadaDark() = shot("16_invitacion_creada", true) {
+        InvitacionLista(
+            InvitacionCreada("i1", "Mamá", "umbral://unirse?v=1&n=SM-A055M&h=100.64.0.10&p=47812&c=${"c".repeat(43)}", 0),
+            48, "https://login.tailscale.com/admin/invite/abc123", {}, {}, {}, {},
+        )
+    }
+
+    @Test fun casaSinUsuarioDark() = shot("17_casa_crear_usuario", true) {
+        CasaContent(
+            CasaUi(grupo.copy(yo = "m3", administro = false, tieneUsuario = false,
+                permisos = PermisosCasa(equipos = setOf("pc"), monitor = false, presencia = true))),
+            hayCentral = true, ahora = ahora,
+        )
+    }
+
     @Test fun redDeCasaDark() = shot("13_red_de_casa", true) {
         CentralAdminContent(
             AdminUi(

@@ -1,0 +1,5 @@
+Umbral está bloqueado [167,912][914,1000]
+Casa de Mamá & Papá [300,1022][781,1088]
+La clave de Umbral en este celular ya no se puede leer (se sacó el bloqueo de pantalla o se restauró un respaldo). Volvé a entrar con tu usuario y contraseña. [88,1132][992,1352]
+Entrar con mi usuario [348,1484][733,1539]
+(pantalla protegida con FLAG_SECURE: sin imagen)

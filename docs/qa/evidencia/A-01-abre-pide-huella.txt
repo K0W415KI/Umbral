@@ -1,0 +1,5 @@
+[Tap to cancel authentication]
+Desbloquear Umbral
+Touch the fingerprint sensor
+Use PIN
+(pantalla protegida con FLAG_SECURE: sin imagen)

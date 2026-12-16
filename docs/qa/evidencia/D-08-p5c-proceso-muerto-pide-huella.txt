@@ -1,0 +1,5 @@
+Desbloquear Umbral [66,1414][1014,1488]
+[Fingerprint icon] [452,1620][628,1796]
+Touch the fingerprint sensor [66,1796][1014,1950]
+USE PASSWORD [33,2016][386,2148]
+(pantalla protegida con FLAG_SECURE: sin imagen)

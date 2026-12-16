@@ -1,0 +1,7 @@
+[Cancelar] [0,0][1220,2712]
+[Logotipo de la app] [565,1846][655,1936]
+Umbral [68,1936][1152,2008]
+Desbloquear Umbral [326,2008][894,2136]
+Toca el sensor de huellas digitales [68,2272][1152,2338]
+Usar PIN [68,2419][316,2554]
+[Sensor de huellas dactilares] [508,2338][712,2542]

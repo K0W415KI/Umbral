@@ -1,0 +1,8 @@
+Mis dispositivos [166,763][679,851]
+Moto Juan [166,912][355,967]
+Usado hace 4 min [166,967][462,1011]
+Sacar [773,934][881,989]
+Google sdk_gphone_x86_64 (este) [166,1055][825,1110]
+Usado recién [166,1110][388,1154]
+Si no reconocés alguno, sacalo y cambiá tu contraseña. [166,1181][914,1269]
+Listo [789,1374][879,1429]

@@ -1,0 +1,6 @@
+Cuando este celular se una a la casa, acá vas a ver a todos los que forman parte y quién está en casa. Para unirte, abrí la invitación que te mandaron. [88,1116][992,1380]
+¿Ya sos miembro? Entrá con tu usuario [190,1507][891,1562]
+Casa [44,343][234,442]
+Equipos [102,2060][243,2104]
+Cámaras [464,2060][617,2104]
+Casa [863,2060][951,2104]
