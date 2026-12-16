@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
@@ -77,6 +78,8 @@ data class CasaUi(
     val cargando: Boolean = false,
     /** Por qué no se ve el grupo (sin Central, sin respuesta, clave que no es de un miembro…). */
     val problema: String? = null,
+    /** Invitaciones sin usar (sólo las ve un administrador). */
+    val invitaciones: List<InvitacionPendiente> = emptyList(),
 )
 
 /** Contenedor con estado de la pestaña Casa. */
@@ -90,10 +93,13 @@ fun CasaPantalla(link: CentralLink?, onAdministrar: () -> Unit, modifier: Modifi
         val l = link ?: run { ui = CasaUi(); return }
         ui = ui.copy(cargando = true)
         ui = when (val r = Central.grupo(l)) {
-            is CentralResult.Ok -> CasaUi(r.value)
+            is CentralResult.Ok -> CasaUi(
+                r.value,
+                invitaciones = if (r.value.administro) (Central.invitaciones(l) as? CentralResult.Ok)?.value.orEmpty() else emptyList(),
+            )
             CentralResult.Unreachable -> ui.copy(cargando = false, problema = "La Central no responde. Revisá que esté prendida y con Tailscale.")
             CentralResult.Unauthorized -> CasaUi(problema = "La Central ya no reconoce este celular. Volvé a vincularlo.")
-            is CentralResult.Rejected -> CasaUi(problema = "Este celular todavía no es miembro de la casa: se une solo la próxima vez que esté en el Wi-Fi de casa con Tailscale.")
+            is CentralResult.Rejected -> CasaUi(problema = "Este celular todavía no es miembro de la casa. Pedile una invitación a quien administra la Central.")
         }
     }
 
@@ -115,6 +121,11 @@ fun CasaPantalla(link: CentralLink?, onAdministrar: () -> Unit, modifier: Modifi
         }
     }
 
+    var invitando by remember { mutableStateOf(false) }
+    if (invitando && link != null) {
+        InvitarDialog(link) { creada -> invitando = false; if (creada) scope.launch { cargar() } }
+    }
+
     CasaContent(
         ui = ui,
         hayCentral = link != null,
@@ -129,6 +140,8 @@ fun CasaPantalla(link: CentralLink?, onAdministrar: () -> Unit, modifier: Modifi
         },
         onSacar = { m -> scope.launch { avisar(Central.sacarMiembro(link!!, m.id), "${m.nombre} ya no es parte de la casa") } },
         onAdministrar = onAdministrar,
+        onInvitar = { invitando = true },
+        onRevocarInvitacion = { i -> scope.launch { avisar(Central.revocarInvitacion(link!!, i.id), "Se revocó la invitación de ${i.nombre}") } },
         modifier = modifier,
     )
 }
@@ -145,12 +158,15 @@ fun CasaContent(
     onCambiar: (Miembro, String, Boolean) -> Unit = { _, _, _ -> },
     onSacar: (Miembro) -> Unit = {},
     onAdministrar: () -> Unit = {},
+    onInvitar: () -> Unit = {},
+    onRevocarInvitacion: (InvitacionPendiente) -> Unit = {},
     ahora: Long = System.currentTimeMillis(),
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var editando by remember { mutableStateOf<Miembro?>(null) }
     var renombrandome by remember { mutableStateOf(false) }
+    var revocando by remember { mutableStateOf<InvitacionPendiente?>(null) }
     val grupo = ui.grupo
 
     Scaffold(
@@ -225,10 +241,10 @@ fun CasaContent(
                 items(otros, key = { it.id }) { m ->
                     TarjetaMiembro(m, ahora, esYo = false, onClick = if (grupo.administro) ({ editando = m }) else null)
                 }
-            } else {
+            } else if (!grupo.administro) {
                 item {
                     Text(
-                        "Para sumar a alguien: que instale Umbral y abra la app en el Wi-Fi de casa con Tailscale. Se une solo.",
+                        "Para sumar a alguien, pedile a quien administra la casa que le mande una invitación.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(4.dp),
@@ -236,7 +252,20 @@ fun CasaContent(
                 }
             }
             if (grupo.administro) {
+                if (ui.invitaciones.isNotEmpty()) {
+                    item { Seccion("Invitaciones sin usar") }
+                    items(ui.invitaciones, key = { "inv-" + it.id }) { i ->
+                        TarjetaInvitacion(i, ahora, onRevocar = { revocando = i })
+                    }
+                }
                 item { Spacer(Modifier.height(8.dp)) }
+                item {
+                    Button(onClick = onInvitar, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Icon(Icons.Outlined.PersonAdd, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Invitar a alguien")
+                    }
+                }
                 item {
                     FilledTonalButton(onClick = onAdministrar, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Icon(Icons.Outlined.Settings, contentDescription = null)
@@ -266,6 +295,21 @@ fun CasaContent(
                 onCancelar = { renombrandome = false },
             )
         } else renombrandome = false
+    }
+
+    revocando?.let { i ->
+        AlertDialog(
+            onDismissRequest = { revocando = null },
+            title = { Text("¿Revocar la invitación de ${i.nombre}?") },
+            text = { Text("El enlace deja de servir. Si hace falta, podés crear otra.") },
+            confirmButton = {
+                TextButton(
+                    onClick = { revocando = null; onRevocarInvitacion(i) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Revocar") }
+            },
+            dismissButton = { TextButton(onClick = { revocando = null }) { Text("Cancelar") } },
+        )
     }
 
     editando?.let { m ->
@@ -382,6 +426,27 @@ private fun TarjetaMiembro(
                 )
             }
             accion?.let { Spacer(Modifier.width(8.dp)); it() }
+        }
+    }
+}
+
+@Composable
+private fun TarjetaInvitacion(i: InvitacionPendiente, ahora: Long, onRevocar: () -> Unit) {
+    val horas = ((i.vence - ahora) / 3_600_000L).coerceAtLeast(0)
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(i.nombre, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    (if (i.admin) "Administra · " else "") + (if (horas < 1) "Vence en menos de una hora" else "Vence en $horas h"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onRevocar) { Text("Revocar") }
         }
     }
 }

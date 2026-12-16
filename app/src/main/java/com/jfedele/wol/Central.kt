@@ -168,6 +168,27 @@ object Central {
     suspend fun sacarMiembro(link: CentralLink, id: String): CentralResult<Unit> =
         request(link, "DELETE", "/api/v1/grupo/$id") { }
 
+    // ---- Invitaciones (Central 1.7+, sólo administradores) ----
+
+    suspend fun invitaciones(link: CentralLink): CentralResult<List<InvitacionPendiente>> =
+        request(link, "GET", "/api/v1/grupo/invitaciones") { Invitar.parsePendientes(it) }
+
+    suspend fun invitar(link: CentralLink, nombre: String, admin: Boolean, permisos: PermisosCasa, venceHoras: Int): CentralResult<InvitacionCreada> =
+        request(
+            link, "POST", "/api/v1/grupo/invitaciones",
+            JSONObject().put("nombre", nombre.trim()).put("admin", admin).put("permisos", permisos.json()).put("venceHoras", venceHoras).toString(),
+        ) { Invitar.parseCreada(it) }
+
+    suspend fun revocarInvitacion(link: CentralLink, id: String): CentralResult<Unit> =
+        request(link, "DELETE", "/api/v1/grupo/invitaciones/$id") { }
+
+    /** Equipos y cámaras de la Central, para elegir permisos. */
+    suspend fun elegibles(link: CentralLink): Pair<List<Elegible>, List<Elegible>> {
+        val equipos = (pcs(link) as? CentralResult.Ok)?.value?.map { Elegible(it.id, it.name) }.orEmpty()
+        val camaras = (camaras(link) as? CentralResult.Ok)?.value?.let { runCatching { Invitar.parseCamaras(it) }.getOrNull() }.orEmpty()
+        return equipos to camaras
+    }
+
     /**
      * Novedades posteriores a [desde] para los avisos, con la clave de avisos si la hay (es la que usa el trabajo en
      * segundo plano: no hace falta desbloquear la clave completa).

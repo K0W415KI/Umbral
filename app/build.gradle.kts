@@ -73,6 +73,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    // QR de las invitaciones (sólo genera; el mismo que usa la Central).
+    implementation("com.google.zxing:core:3.5.3")
     implementation(project(":camaras"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
