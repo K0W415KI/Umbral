@@ -42,9 +42,13 @@ object Bloqueo {
     fun autenticadores(sdk: Int = Build.VERSION.SDK_INT): Int =
         if (sdk >= Build.VERSION_CODES.R) BIOMETRIC_STRONG or DEVICE_CREDENTIAL else BIOMETRIC_WEAK or DEVICE_CREDENTIAL
 
-    /** Si el celular tiene con qué identificarse (huella, rostro o bloqueo de pantalla). */
+    /**
+     * Si el celular tiene con qué identificarse (huella, rostro o bloqueo de pantalla). Exige el bloqueo de pantalla:
+     * sin él no hay llave protegida que valga, aunque Android todavía tenga una huella registrada (pasa si el PIN se
+     * saca sin pasar por Configuración).
+     */
     fun disponible(ctx: Context): Boolean =
-        BiometricManager.from(ctx).canAuthenticate(autenticadores()) == BiometricManager.BIOMETRIC_SUCCESS
+        dispositivoSeguro(ctx) && BiometricManager.from(ctx).canAuthenticate(autenticadores()) == BiometricManager.BIOMETRIC_SUCCESS
 
     /** Si el celular tiene bloqueo de pantalla (PIN, patrón o contraseña). Sin él no hay llave protegida que valga. */
     fun dispositivoSeguro(ctx: Context): Boolean =

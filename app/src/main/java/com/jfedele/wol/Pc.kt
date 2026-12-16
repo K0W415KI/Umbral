@@ -179,6 +179,15 @@ class PcRepository(
         enMemoria = cifrada to cofre.descifrar(cifrada)
     }
 
+    /**
+     * La llave protegida se perdió (se sacó el bloqueo de pantalla): se olvida el vínculo y también la llave, así la
+     * próxima clave no se cifra con una llave que ya no se puede usar.
+     */
+    fun olvidarClavePerdida() {
+        saveCentral(null)
+        cofre.olvidarLlaveProtegida()
+    }
+
     /** Al bloquear la app: la clave completa sale de la memoria hasta la próxima huella. */
     fun olvidarDeMemoria() { enMemoria = null }
 

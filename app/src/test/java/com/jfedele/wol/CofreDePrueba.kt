@@ -20,4 +20,6 @@ class CofreDePrueba : Cofre {
         return cifrado.drop(3).reversed()
     }
     override fun llaveExiste(cifrado: String): Boolean = !deOtroCelular && !(perdida && Cofre.esProtegida(cifrado))
+    var olvidoProtegida = false
+    override fun olvidarLlaveProtegida() { olvidoProtegida = true; perdida = false }
 }

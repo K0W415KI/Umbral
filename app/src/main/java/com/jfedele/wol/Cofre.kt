@@ -43,6 +43,9 @@ interface Cofre {
      */
     fun llaveExiste(cifrado: String): Boolean = true
 
+    /** Borra la llave protegida que ya no sirve, para que la próxima vez se cree una nueva. */
+    fun olvidarLlaveProtegida() {}
+
     companion object {
         fun esProtegida(cifrado: String) = cifrado.startsWith(PROTEGIDA)
         const val PROTEGIDA = "p1:"
@@ -88,6 +91,10 @@ object CofreAndroid : Cofre {
         // getKey no usa la llave: no pide identificarse. Si el Keystore no anda, no se puede saber.
         val ks = runCatching { ks }.getOrNull() ?: return true
         return runCatching { ks.getKey(alias, null) != null }.getOrDefault(true)
+    }
+
+    override fun olvidarLlaveProtegida() {
+        runCatching { ks.deleteEntry(PROTEGIDA) }
     }
 
     // ---- simple: AES-GCM

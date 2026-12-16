@@ -59,6 +59,31 @@ class BloqueoSinCredencialTest {
         assertTrue(CelularDePrueba.estado(a, "motivo").toString().contains("invitación nueva"))
     }
 
+    /**
+     * Encontrado en el emulador: sin PIN pero con una huella todavía registrada (el PIN se sacó sin pasar por
+     * Configuración), la clave nueva se volvía a cifrar con la llave protegida y en cada apertura pedía entrar de nuevo.
+     */
+    @Test fun sinPinAunqueQuedeUnaHuellaLaClaveNuevaVaConLaLlaveSimple() {
+        CelularDePrueba.bloqueoDePantalla(ctx, false)
+        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(
+            ctx.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(true)
+        assertFalse("sin bloqueo de pantalla no hay con qué identificarse", Bloqueo.disponible(ctx))
+        PcRepository(ctx).saveCentral(CentralLink("Casa", listOf("127.0.0.1"), 1, "clave-completa-nueva", 1, "clave-de-avisos"))
+        CelularDePrueba.matarProceso()
+        assertEquals(EstadoClave.LISTA, PcRepository(ctx).estadoClave(Bloqueo.dispositivoSeguro(ctx)))
+        val a = CelularDePrueba.abrir().get()
+        assertEquals("no vuelve a pedir entrar", false, CelularDePrueba.estado(a, "llavePerdida"))
+    }
+
+    @Test fun volverAEntrarOlvidaLaLlavePerdida() {
+        CelularDePrueba.guardarVinculo(ctx, cofre.cifrar("clave-completa-123", protegida = true))
+        CelularDePrueba.bloqueoDePantalla(ctx, false)
+        val a = CelularDePrueba.abrir().get()
+        MainActivity::class.java.getDeclaredMethod("volverAEntrar").apply { isAccessible = true }.invoke(a)
+        assertTrue(cofre.olvidoProtegida)
+        assertNull(PcRepository(ctx).loadCentral())
+    }
+
     @Test fun conLaLlaveYElPinSigueOfreciendoLaHuella() {
         CelularDePrueba.guardarVinculo(ctx, cofre.cifrar("clave-completa-123", protegida = true))
         CelularDePrueba.bloqueoDePantalla(ctx, true)

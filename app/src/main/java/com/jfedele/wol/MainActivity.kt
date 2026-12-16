@@ -133,7 +133,7 @@ class MainActivity : FragmentActivity() {
 
     /** Sin la llave no hay clave: se olvida el vínculo y se entra de nuevo con usuario y contraseña desde Casa. */
     private fun volverAEntrar() {
-        PcRepository(this).saveCentral(null)
+        PcRepository(this).olvidarClavePerdida()
         llavePerdida = false
         motivo = null
         cambiarBloqueo(false)
