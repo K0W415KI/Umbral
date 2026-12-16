@@ -1,0 +1,7 @@
+12-16 14:16:11.204   586  8613 I PFTBT   : Initiating full-data transport backup of com.jfedele.wol token: 1775584514
+12-16 14:16:11.227   586  8615 I file_backup_helper:    Name: apps/com.jfedele.wol/_manifest
+12-16 14:16:11.230  7774  8272 I file_backup_helper:    Name: apps/com.jfedele.wol/f/profileInstalled
+12-16 14:16:11.230  7774  8272 I file_backup_helper:    Name: apps/com.jfedele.wol/f/profileinstaller_profileWrittenFor_lastUpdateTime.dat
+12-16 14:16:11.231  7774  8272 I file_backup_helper:    Name: apps/com.jfedele.wol/sp/avisos.xml
+12-16 14:16:11.248   586  8613 I PFTBT   : Unbinding agent in com.jfedele.wol
+avisos.xml

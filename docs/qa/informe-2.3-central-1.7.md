@@ -1,8 +1,7 @@
-**Veredicto (re-QA del 16/12/2026, en la PC con emulador): NO APTO.** Los 3 bloqueantes y los 5 mayores están corregidos, cada uno con su test. En el emulador aparecieron 2 problemas más (B1 bis y B2 bis), que también quedaron corregidos. No queda ningún defecto conocido abierto que impida publicar. El NO APTO viene de lo que el emulador no puede probar y el criterio de salida exige en un celular real:
+**Veredicto (re-QA del 16/12/2026, en la PC con emulador): NO APTO.** Los 3 bloqueantes y los 5 mayores están corregidos, cada uno con su test. En el emulador aparecieron 2 problemas más (B1 bis y B2 bis), y el APK de release de Umbral no compilaba; los tres quedaron corregidos. La migración desde la 1.6.2 con los APK de release (R8 y clave fija) anda en un emulador con Android 14. No queda ningún defecto conocido abierto que impida publicar. El NO APTO viene de lo que el emulador no puede probar y el criterio de salida exige en un celular real:
 - el invitado real por Tailscale (prueba 7);
 - el rostro «débil» en Android 9 o 10 (prueba 1.3);
-- el Keystore por hardware;
-- las reglas de respaldo de Android 12 o posterior.
+- terminar en el Moto las pruebas 1.4, 2, 3, 5 y 6 (el Keystore por hardware ya anduvo);
 
 La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celulares, el veredicto pasa a APTO sin cambiar código.
 
@@ -116,6 +115,33 @@ La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celul
 | 1.4, 5 y 6 | ⏳ Quedaron a mitad: el usuario tuvo que desconectar el celular |
 | 2 (sumar una huella), 3 (sacar el PIN) y 8 (respaldo local) | ⏳ Tocan el celular de uso diario: piden permiso del usuario |
 
+### 0.3 ter APK de release (R8 y clave fija) y migración desde la 1.6.2, en emuladores
+
+Las pruebas anteriores usaban los APK de debug. Los de release pasan por R8 y se firman con la clave fija (`wolFirma`, que está en esta PC).
+- **Umbral 2.3.0 de release no compilaba.** `lintVitalRelease` fallaba con `InvalidFragmentVersionForActivityResult`: `biometric:1.1.0` trae `fragment 1.2.5`, y `registerForActivityResult` (el PIN cuando la huella no libera la llave) necesita 1.3.0 o posterior para recibir el resultado.
+  - Se corrigió con `androidx.fragment:fragment-ktx:1.8.5` (commit `d00a1bc`). El chequeo de lint del release es la guarda.
+- **Firmas:** Umbral 2.3.0 (`versionCode` 14) y la Central 1.7.0 (`versionCode` 14) salen firmadas con el mismo certificado que la Central de la casa (`19bee72e…`), y los `versionCode` son mayores que los de la 2.2.2 y la 1.6.2 (13).
+- **Migración real**, en el emulador C (Android 14, PIN y huella), con los mismos APK que se publicarían:
+  - la Central 1.6.2 es el APK sacado de la Central de la casa;
+  - Umbral 2.2.2 se compiló de release desde su tag.
+
+| Paso | Resultado |
+|---|---|
+| Central 1.6.2 con una casa (Juan administrador, Mamá, una PC) y Umbral 2.2.2 de Juan andando | ✅ `C-01` |
+| Actualizar la Central a 1.7.0 encima, sin abrirla: vuelve a atender sola en 5 s | ✅ |
+| Migración: Juan y Mamá pasan a ser personas sin usuario, Juan sigue administrando, sus claves de la 1.6 andan y la PC sigue | ✅ (API) |
+| B3: la clave de celulares del QR de esa Central da 401; la de administración no ve equipos | ✅ (API) |
+| Umbral 2.2.2 sigue andando con la Central 1.7.0 | ✅ `C-02` |
+| Actualizar Umbral a 2.3.0 encima: pide la huella, abre, la clave pasa a `p1:` y consigue su clave de avisos | ✅ `C-03`, `C-04` |
+| Crear el usuario e invitar, con huella | ✅ `C-05`, `C-06` |
+| Unirse con el enlace desde otro emulador (A, Android 11) con Umbral 2.3.0 de release | ✅ `C-07` |
+| Proceso muerto: al volver pide la huella | ✅ `C-09` |
+| **Respaldo en Android 14** (`dataExtractionRules`): va `avisos.xml`, no va `wol.xml`; restaurado, no hay `wol.xml` | ✅ `C-08` |
+| Una clave restaurada sin su llave ofrece «Entrar con mi usuario» | ✅ `C-10` |
+| Panel de la 1.7.0 de release: carga; `/sesion` entra con la contraseña buena y contesta igual con la mala o un usuario inexistente | ✅ (API) |
+
+Queda sin probar la actualización automática de la Central desde GitHub Releases (`Actualizador`): necesita un release publicado. Al publicar, hay que mirar que la Central de la casa pase sola de 1.6.2 a 1.7.0.
+
 ### 0.4 Lo que queda para un celular real
 
 Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con Android 11 o posterior y en uno con Android 9 o 10, más los puntos que siguen.
@@ -128,11 +154,10 @@ Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con An
   - la IP `100.x` en el tailnet del invitado;
   - «en casa» con Tailscale prendido.
 - **Keystore por hardware:** 1.1 y el descifrado ya están bien en el Moto (sección 0.3 bis). Faltan 2 y 3 en un celular, y en particular ver que al sacar el PIN desde Configuración se borre la huella, cosa que `locksettings` no hace en el emulador.
-- **Respaldo en Android 12 o posterior** (`dataExtractionRules`): en los emuladores sólo se probó `fullBackupContent` (Android 10 y 11).
 - **n2:** fijarse si la primera carga de Casa dice «La Central no responde».
 - **Migración real de la Central de la casa** (SM-A055M, Android 14, Central 1.6.2): por decisión del usuario, no se tocó.
-  - La 1.6.2 está firmada con la clave fija de los releases. Un APK compilado en esta PC sale con la clave de debug (otro certificado) y no se puede instalar encima sin borrar los datos de la casa.
-  - Así que la 1.7 tiene que llegar firmada con la clave fija, desde el release.
+  - La 1.6.2 está firmada con la clave fija de los releases. Un APK de debug sale con otro certificado y no se puede instalar encima sin borrar los datos de la casa.
+  - El de release, compilado en esta PC con `wolFirma`, tiene el mismo certificado. La migración con esos APK se probó en un emulador (sección 0.3 ter).
   - La primera actualización real 1.6.2 → 1.7 hay que revisarla en ese celular: personas migradas, Juan administrador y las claves viejas andando.
   - Ese celular no tiene lector de huellas, sólo rostro débil.
 

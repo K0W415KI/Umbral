@@ -1,0 +1,8 @@
+Invitación para Tia Nona [66,132][822,220]
+Es de un solo uso y vence en 2 días. Mandásela por WhatsApp o, si está con vos, que escanee el QR con la cámara. [66,264][1014,429]
+[QR de la invitación] [238,506][843,1111]
+Link para compartir la Central en Tailscale [110,1254][970,1386]
+En la consola de Tailscale: Machines › la Central › Share › Copy invite link. Se recuerda para la próxima. [110,1441][970,1573]
+Compartir invitación [395,1661][774,1716]
+Copiar el mensaje [375,1848][705,1903]
+Listo [495,2030][585,2085]
