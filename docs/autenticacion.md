@@ -25,7 +25,7 @@ Persona (Mamá)  ── usuario + contraseña, rol, permisos
 
 - **El rol y los permisos son de la persona.** Todos sus dispositivos ven lo mismo.
 - **Un dispositivo se puede sacar sin sacar a la persona**, por ejemplo uno perdido.
-- **La presencia («en casa» / «afuera») es de la persona:** está en casa si alguno de sus dispositivos lo está.
+- **La presencia («en casa» / «afuera») es de la persona:** vale lo que informó el último dispositivo que usó. Así, una tablet que quedó en casa no la deja «en casa» para siempre.
 
 ## Usuario y contraseña
 
