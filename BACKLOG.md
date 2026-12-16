@@ -19,6 +19,17 @@ Diseño completo en [`docs/invitaciones.md`](docs/invitaciones.md). Requiere el 
 - ⬜ **Probar en celulares reales:** huella en Android 9–10 y 11+, rostro débil y fuerte, avisos con la app bloqueada, invitado desde afuera con su propia cuenta de Tailscale.
 - ⬜ **Invitado temporal** (próxima versión): acceso que vence solo (por ejemplo, alguien que cuida la casa unos días), con los mismos permisos que un miembro. Aviso a los administradores antes de que venza, y opción de extenderlo.
 
+## Red y equipos de la casa
+Requiere el cambio en la Central (ver su backlog).
+- ⬜ **Estado de los equipos de la casa (TV, decos):** ver si están prendidos, apagados o en espera, y recibir avisos («La tele del living quedó prendida»). La Central lo averigua sólo mirando la red, sin cambiar nada en los equipos. Lleva un permiso propio, como las PC y las cámaras. Hay que probar marca por marca qué se puede saber: muchos equipos en espera siguen conectados al Wi-Fi.
+- ⬜ **Datos de los dispositivos conectados:** en *Red de casa*, una ficha por dispositivo:
+  - IP, MAC y fabricante;
+  - cable o Wi-Fi, con banda y señal;
+  - desde cuándo está conectado y cuándo se vio por última vez;
+  - qué servicios anuncia.
+
+  Se le puede poner nombre y dueño a cada uno y marcar los conocidos, así el aviso de equipo nuevo salta sólo con los desconocidos. Sólo administradores.
+
 ## Monitor del sistema
 - ⬜ **Acciones desde el celular:** modo eficiencia, cerrar el programa que satura, apagar y suspender la PC. Requiere el cambio en el Monitor: confirmación, registro y una clave de escritura aparte.
 - ⬜ Probar el escaneo de QR en un celular sin Google Play Services (hoy queda la cámara del sistema como alternativa).
