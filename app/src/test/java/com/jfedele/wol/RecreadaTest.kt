@@ -58,6 +58,21 @@ class RecreadaTest {
         assertEquals("en el mismo proceso, desbloqueada sigue desbloqueada", false, CelularDePrueba.estado(r, "bloqueada"))
     }
 
+    @Test fun recreadaEnElMismoProcesoDespuesDeCincoMinutosPideLaHuella() {
+        // «No conservar actividades»: Android destruye la Activity al ir al inicio, pero el proceso sigue vivo.
+        cofre.identificado = true
+        val c = CelularDePrueba.abrir()
+        MainActivity::class.java.getDeclaredMethod("abrir", Boolean::class.java).apply { isAccessible = true }.invoke(c.get(), false)
+        assertEquals(false, CelularDePrueba.estado(c.get(), "bloqueada"))
+        val estado = Bundle().apply { putBoolean("bloqueada", false) }
+        c.pause().stop().saveInstanceState(estado).destroy()
+        val campo = MainActivity::class.java.getDeclaredField("enSegundoPlanoDesde").apply { isAccessible = true }
+        assertTrue("onStop anotó cuándo pasó a segundo plano", campo.getLong(null) > 0)
+        campo.setLong(null, System.currentTimeMillis() - (Bloqueo.MINUTOS * 60_000L + 1_000))
+        val a = CelularDePrueba.abrir(estado).get()
+        assertEquals("volvió después de 5 minutos: huella", true, CelularDePrueba.estado(a, "bloqueada"))
+    }
+
     @Test fun nuncaSeMandaLaMarcaDeClaveBloqueada() = runBlocking {
         val cargado = PcRepository(ctx).loadCentral()!!
         assertEquals(PcRepository.SIN_CLAVE, cargado.key)

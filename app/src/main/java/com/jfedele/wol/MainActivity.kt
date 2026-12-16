@@ -35,7 +35,6 @@ class MainActivity : FragmentActivity() {
     /** Con la huella pedida y sin identificarse todavía: no se muestra nada de la casa (ver [Bloqueo]). */
     private var bloqueada by mutableStateOf(false)
     private var motivo by mutableStateOf<String?>(null)
-    private var enSegundoPlanoDesde = 0L
 
     /** La llave del Keystore ya no existe (se sacó el bloqueo de pantalla): hay que volver a entrar con la contraseña. */
     private var llavePerdida by mutableStateOf(false)
@@ -171,6 +170,12 @@ class MainActivity : FragmentActivity() {
     companion object {
         /** Se desbloqueó en este proceso: si Android lo mata, vuelve a false y hay que identificarse de nuevo. */
         @Volatile private var desbloqueadaEnEsteProceso = false
+
+        /**
+         * Desde cuándo está en segundo plano. Es del proceso y no de la Activity: si Android destruye la Activity sin
+         * matar el proceso («No conservar actividades», poca memoria), la nueva tiene que saber cuánto pasó.
+         */
+        @Volatile private var enSegundoPlanoDesde = 0L
     }
 
     override fun onNewIntent(intent: Intent) {
