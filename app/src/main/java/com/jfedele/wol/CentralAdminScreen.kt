@@ -102,8 +102,6 @@ fun CentralAdminScreen(
     var nuevo by remember { mutableStateOf(false) }
     var errorEquipo by remember { mutableStateOf<String?>(null) }
     var aQuitar by remember { mutableStateOf<AdminEquipo?>(null) }
-    var qr by remember { mutableStateOf<ImageBitmap?>(null) }
-    var confirmarClave by remember { mutableStateOf(false) }
     var cambiandoContrasena by remember { mutableStateOf(false) }
     var errorContrasena by remember { mutableStateOf<String?>(null) }
     var errorEntrar by remember { mutableStateOf<String?>(null) }
@@ -227,12 +225,6 @@ fun CentralAdminScreen(
         onEscanear = ::escanearMonitor,
         onEditar = { errorEquipo = null; editando = it },
         onQuitar = { aQuitar = it },
-        onVerQr = {
-            scope.launch {
-                resolver(cliente.qrVinculo())?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.let { qr = it.asImageBitmap() } }
-            }
-        },
-        onCambiarClave = { confirmarClave = true },
         onCambiarContrasena = { errorContrasena = null; cambiandoContrasena = true },
         onBuscarActualizacion = { scope.launch { conActualizacion(cliente.buscarActualizacion()) } },
         onInstalarActualizacion = {
@@ -389,43 +381,6 @@ fun CentralAdminScreen(
         )
     }
 
-    qr?.let { img ->
-        AlertDialog(
-            onDismissRequest = { qr = null },
-            title = { Text("Vincular otro celular") },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Image(img, "Código para vincular un celular", Modifier.size(240.dp).clip(MaterialTheme.shapes.medium))
-                    Spacer(Modifier.height(12.dp))
-                    Text("En el otro celular, en Umbral, tocá el ícono de QR y escaneá este código.", textAlign = TextAlign.Center)
-                }
-            },
-            confirmButton = { TextButton(onClick = { qr = null }) { Text("Listo") } },
-        )
-    }
-
-    if (confirmarClave) {
-        AlertDialog(
-            onDismissRequest = { confirmarClave = false },
-            title = { Text("¿Cambiar la clave de los celulares?") },
-            text = { Text("Los otros celulares vinculados van a tener que volver a escanear el código. Este se actualiza solo.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmarClave = false
-                    scope.launch {
-                        val enlace = resolver(cliente.cambiarClaveCelulares()) ?: return@launch
-                        Central.parseLink(enlace)?.let { nuevoLink ->
-                            // Las direcciones que ya funcionan van primero; la clave es la nueva.
-                            actual = actual.copy(key = nuevoLink.key, hosts = (actual.hosts + nuevoLink.hosts).distinct())
-                            onLinkChanged(actual)
-                        }
-                        aviso("Clave nueva. Volvé a vincular los otros celulares.")
-                    }
-                }) { Text("Cambiar") }
-            },
-            dismissButton = { TextButton(onClick = { confirmarClave = false }) { Text("Cancelar") } },
-        )
-    }
 
     if (cambiandoContrasena) {
         ContrasenaDialog(
@@ -466,8 +421,6 @@ fun CentralAdminContent(
     onEscanear: () -> Unit = {},
     onEditar: (AdminEquipo) -> Unit = {},
     onQuitar: (AdminEquipo) -> Unit = {},
-    onVerQr: () -> Unit = {},
-    onCambiarClave: () -> Unit = {},
     onCambiarContrasena: () -> Unit = {},
     onBuscarActualizacion: () -> Unit = {},
     onInstalarActualizacion: () -> Unit = {},
@@ -573,7 +526,7 @@ fun CentralAdminContent(
                     ui.actualizacion?.let { a ->
                         item(key = "actualizacion") { Actualizaciones(a, onBuscarActualizacion, onInstalarActualizacion, onActualizarSola) }
                     }
-                    item(key = "vinculos") { Vinculos(ui.dispositivos, onRevocar, onVerQr, onCambiarClave) }
+                    item(key = "vinculos") { Vinculos(ui.dispositivos, onRevocar) }
                     item(key = "accesos") { Accesos(info.accesos) }
                 }
                 ui.usuario?.let { u ->
@@ -797,8 +750,6 @@ private fun Actualizaciones(
 private fun Vinculos(
     dispositivos: List<AdminDispositivo>?,
     onRevocar: (AdminDispositivo) -> Unit,
-    onVerQr: () -> Unit,
-    onCambiarClave: () -> Unit,
 ) = Tarjeta("Celulares vinculados") {
     val cs = MaterialTheme.colorScheme
     if (dispositivos != null) {
@@ -821,20 +772,11 @@ private fun Vinculos(
         }
         Spacer(Modifier.height(12.dp))
     }
+    // Desde la Central 1.7 el código QR ya no vincula celulares: se entra sólo con una invitación.
     Text(
-        if (dispositivos != null) "Para un celular con una versión vieja, sin vínculo automático, mostrá el código."
-        else "Para vincular otro celular, mostrá el código y escanealo desde Umbral en ese celular.",
+        "Para sumar a alguien, usá «Invitar a alguien» en la pestaña Casa.",
         style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
     )
-    Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onVerQr) {
-            Icon(Icons.Rounded.QrCode2, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Mostrar código")
-        }
-        TextButton(onClick = onCambiarClave, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-            Text("Cambiar clave")
-        }
-    }
 }
 
 @Composable

@@ -435,7 +435,12 @@ fun WolApp(
 
     fun handleLink(raw: String?) {
         if (raw.isNullOrBlank()) return
-        Central.parseLink(raw)?.let { linkCentral(it); return }
+        // Desde la Central 1.7 la clave fija del QR no sirve para nada: se entra sólo con una invitación (ver B3 en
+        // docs/autenticacion.md).
+        if (Central.parseLink(raw) != null) {
+            toast("El código de la Central ya no sirve para entrar: pedile una invitación a un administrador de la casa")
+            return
+        }
         val v = Monitor.parseVinculo(raw)
         if (v == null) { toast("Ese código no es del Monitor del sistema"); return }
         val lan = v.link.hosts.firstOrNull { !it.startsWith("100.") } ?: v.link.hosts.first()
