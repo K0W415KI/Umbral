@@ -79,6 +79,7 @@ JDK 17 y Android SDK 35. Para firmar, la propiedad `wolFirma` en `~/.gradle/grad
 | `app/…/Avisos.kt` · `Presencia.kt` | Notificaciones y aviso de presencia cada 15 min (WorkManager) |
 | `app/…/Central.kt` · `CentralAdmin*.kt` | Cliente de la Central y administración nativa (equipos, cámaras, red, actualizaciones) |
 | `app/…/WakeOnLan.kt` · `Discovery.kt` · `Monitor.kt` | Encendido, búsqueda en la red (NetBIOS) y Monitor del sistema |
+| `docs/invitaciones.md` | Diseño de las invitaciones a la casa (próxima versión) |
 | `camaras/` | Módulo de cámaras: video RTSP (Media3), PTZ ONVIF, pasarela de la Central |
 
 ## English
