@@ -1,11 +1,19 @@
-**Veredicto (re-QA del 16/12/2026): NO APTO, sólo por la prueba 7.** Los 3 bloqueantes y los 5 mayores están corregidos, cada uno con su test. En el emulador aparecieron 2 problemas más (B1 bis y B2 bis), y el APK de release de Umbral no compilaba; los tres quedaron corregidos. La migración desde la 1.6.2 con los APK de release (R8 y clave fija) anda en un emulador con Android 14. No queda ningún defecto conocido abierto que impida publicar. El NO APTO viene de lo que el emulador no puede probar y el criterio de salida exige en un celular real:
-- el invitado real por Tailscale (prueba 7), lo único que falta.
+**Veredicto (re-QA del 16/12/2026): APTO, con excepciones aceptadas por escrito por el usuario.**
 
-En el Moto real (Android 16) salieron 1.1, 1.2, 1.4, 2, 5 y 6 y el rostro, con el Keystore por hardware. La 3 quedó aceptada como excepción en el celular real: salió bien en los cuatro emuladores.
+Los 3 bloqueantes y los 5 mayores están corregidos, cada uno con su test. También se corrigieron los problemas que aparecieron durante el re-QA: B1 bis, B2 bis y el APK de release de Umbral, que no compilaba. Las suites están en verde.
 
-Para Android 9 y 10, el usuario aceptó por escrito el emulador (16/12/2026), con la prueba 1.3 (rostro débil) como excepción. Ver la sección 0.3 quater.
+Pruebas:
+- **Release:** la migración desde la 1.6.2 anda con los APK de release (R8 y la clave fija).
+- **Emuladores:** las pruebas manuales salieron en Android 9, 10, 11 y 14.
+- **Celular real:** en un Moto con Android 16 salieron 1.1, 1.2, 1.4, 2, 5 y 6, con el Keystore por hardware.
 
-La sección 0.4 detalla cómo hacer la prueba 7. Si sale bien, el veredicto pasa a APTO sin cambiar código.
+Excepciones aceptadas por el usuario el 16/12/2026:
+- Android 9 y 10 en emulador en lugar de celulares;
+- la prueba 1.3 (rostro débil);
+- la prueba 3 en el celular real;
+- **la prueba 7 (invitado real por Tailscale)**.
+
+Los riesgos que eso deja están en la sección 0.5 bis. **Orden de publicación** (sección 0.6): primero la Central, ver que la de la casa se actualice y migre bien, y recién después Umbral.
 
 # Informe de QA: Umbral 2.3.0 y Umbral Central 1.7.0
 
@@ -182,6 +190,8 @@ Emulador D (Android 9, PIN y huella), con Umbral 2.3.0 de release contra la Cent
 
 ### 0.4 Lo que queda para un celular real
 
+(Todo lo que sigue quedó cubierto o aceptado como excepción; ver la sección 0.5 bis.)
+
 Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con Android 11 o posterior y en uno con Android 9 o 10, más los puntos que siguen.
 - **1.3, rostro «débil»** (Android 9 o 10): excepción aceptada por el usuario; si aparece un celular así, probarla igual.
 - **7, invitado real por Tailscale**, completa:
@@ -207,8 +217,26 @@ Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con An
 | 2. M1 a M5 corregidos | ✅ (los cinco) |
 | 3. Los tests de `docs/qa/arnes/` pasan y están en los repos | ✅ Central: `HallazgosQaTest` y `GrupoIlegibleTest`. Umbral: `BloqueoSinCredencialTest`, `RecreadaTest` y `E2EContraCentralTest`, que se saltea sin la Central viva y pasa 6 de 6 con ella. |
 | 4. Suites en verde y `assembleDebug` | ✅ Umbral 130 y Central 140 |
-| 5. Pruebas manuales 1 a 7 en un celular con Android 11 o posterior y en uno con Android 9 o 10 | ⏳ **Android 9 y 10:** en emulador, aceptado por el usuario; salen todas, con la 1.3 como excepción aceptada (sección 0.3 quater). **Android 11 o posterior (Moto real):** salieron 1.1, 1.2, 1.4, 2, 5 y 6 y el rostro; la 3 es una excepción aceptada por el usuario. **La 7 falta en todos.** |
+| 5. Pruebas manuales 1 a 7 en un celular con Android 11 o posterior y en uno con Android 9 o 10 | ✅ con excepciones aceptadas (sección 0.5 bis). Antes: ⏳ **Android 9 y 10:** en emulador, aceptado por el usuario; salen todas, con la 1.3 como excepción aceptada (sección 0.3 quater). **Android 11 o posterior (Moto real):** salieron 1.1, 1.2, 1.4, 2, 5 y 6 y el rostro; la 3 es una excepción aceptada por el usuario. **La 7 falta en todos.** |
 | 6. Notas del release | ✅ Borrador abajo |
+
+### 0.5 bis Excepciones aceptadas y riesgos que quedan
+
+Las aceptó el usuario por escrito en la sesión del 16/12/2026.
+
+| Excepción | Por qué | Riesgo que queda |
+|---|---|---|
+| Android 9 y 10 en emulador | No hay un celular así | Diferencias de algún fabricante en el Keystore o en la biometría de esas versiones |
+| 1.3 Rostro débil | No se puede emular | El PIN aparte está cubierto por `PinAparteTest` (y por el arreglo de `androidx.fragment`). Falta verlo con un rostro débil real |
+| 3 Sacar el PIN en el celular real | Borra las huellas y quizás las tarjetas de Wallet del celular de uso diario | Salió en los cuatro emuladores; en un celular real, Android además borra las huellas, caso que el código contempla (B2 bis) |
+| **7 Invitado real por Tailscale** | El usuario no tiene otra cuenta de Tailscale | Ver abajo |
+
+**Prueba 7.** La documentación de Tailscale (*Share a machine with another user*) dice:
+- **Cuarentena:** la máquina compartida *«puede recibir conexiones pero no iniciarlas»*. En Umbral siempre inicia el celular (API, avisos y pasarela de video), así que no debería afectar. No se probó.
+- **IP en el tailnet del invitado:** *«normalmente»* es la misma, pero si está ocupada allá se le asigna otra. A las máquinas compartidas se llega por su nombre `<equipo>.<tailnet>.ts.net`.
+  - El enlace de invitación trae sólo la IP (menor m5). Si la IP cambia, el invitado ve «La Central no responde» al unirse y no tiene cómo seguir.
+  - m5 sube de prioridad en el backlog de la Central: sumar el nombre MagicDNS al enlace.
+- **Primera invitación real:** hacerla con alguien a mano para ver que se una, que vea una cámara por la pasarela y que encienda una PC. Si falla, revocar la invitación y dejarle de compartir la Central.
 
 ### 0.6 Notas del release (borrador)
 
