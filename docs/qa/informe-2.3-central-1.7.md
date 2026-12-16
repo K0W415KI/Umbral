@@ -115,6 +115,11 @@ Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con An
 - **Keystore por hardware:** repetir 1.1, 2 y 3 en un celular. El emulador usa el Keystore por software, y en particular hay que ver que al sacar el PIN desde Configuración se borre la huella, cosa que `locksettings` no hace.
 - **Respaldo en Android 12 o posterior** (`dataExtractionRules`): en los emuladores sólo se probó `fullBackupContent` (Android 10 y 11).
 - **n2:** fijarse si la primera carga de Casa dice «La Central no responde».
+- **Migración real de la Central de la casa** (SM-A055M, Android 14, Central 1.6.2): por decisión del usuario, no se tocó.
+  - La 1.6.2 está firmada con la clave fija de los releases. Un APK compilado en esta PC sale con la clave de debug (otro certificado) y no se puede instalar encima sin borrar los datos de la casa.
+  - Así que la 1.7 tiene que llegar firmada con la clave fija, desde el release.
+  - La primera actualización real 1.6.2 → 1.7 hay que revisarla en ese celular: personas migradas, Juan administrador y las claves viejas andando.
+  - Ese celular no tiene lector de huellas, sólo rostro débil.
 
 ### 0.5 Criterio de salida (sección 5)
 
