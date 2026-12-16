@@ -2,7 +2,8 @@ package com.jfedele.wol
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
@@ -26,20 +27,66 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     /** Enlace `wolmon://vincular?...` que abrió la app (la cámara del celular reconoce el QR del Monitor). */
     private var incoming by mutableStateOf<String?>(null)
+
+    /** Con la huella pedida y sin identificarse todavía: no se muestra nada de la casa (ver [Bloqueo]). */
+    private var bloqueada by mutableStateOf(false)
+    private var motivo by mutableStateOf<String?>(null)
+    private var enSegundoPlanoDesde = 0L
+
+    /** Hay algo que proteger: este celular está en una casa, la persona no apagó el bloqueo y tiene con qué identificarse. */
+    private fun hayQueBloquear() = PcRepository(this).loadCentral() != null && Bloqueo.activo(this) && Bloqueo.disponible(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) incoming = intent?.dataString
+        bloqueada = savedInstanceState?.getBoolean("bloqueada") ?: hayQueBloquear()
         Presencia.programar(this)
         setContent {
             WolTheme {
-                UmbralApp(PcRepository(this), incomingLink = incoming, onLinkHandled = { incoming = null })
+                // Mientras está bloqueada, tampoco se ve en la lista de apps recientes.
+                LaunchedEffect(bloqueada) {
+                    if (bloqueada) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                if (bloqueada) {
+                    PantallaBloqueo(PcRepository(this).loadCentral()?.name, motivo, onDesbloquear = ::desbloquear)
+                } else {
+                    CompositionLocalProvider(LocalPedirHuella provides ::conHuella) {
+                        UmbralApp(PcRepository(this), incomingLink = incoming, onLinkHandled = { incoming = null })
+                    }
+                }
             }
         }
+    }
+
+    private fun desbloquear() {
+        Bloqueo.pedir(this, "Desbloquear Umbral", null, onOk = { bloqueada = false; motivo = null }, onNo = { motivo = it })
+    }
+
+    /** Acción de administración: siempre con huella, aunque el bloqueo al abrir esté apagado. */
+    private fun conHuella(motivo: String, accion: () -> Unit) {
+        if (!Bloqueo.disponible(this)) return accion()
+        Bloqueo.pedir(this, motivo, "Confirmá que sos vos", onOk = accion)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("bloqueada", bloqueada)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) enSegundoPlanoDesde = System.currentTimeMillis()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (Bloqueo.vencido(enSegundoPlanoDesde, System.currentTimeMillis()) && hayQueBloquear()) bloqueada = true
+        enSegundoPlanoDesde = 0L
     }
 
     override fun onNewIntent(intent: Intent) {

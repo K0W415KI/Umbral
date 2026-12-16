@@ -21,8 +21,8 @@ android {
         applicationId = "com.jfedele.wol"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.2.2"
+        versionCode = 14
+        versionName = "2.3.0"
     }
 
     signingConfigs {
@@ -75,6 +75,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     // QR de las invitaciones (sólo genera; el mismo que usa la Central).
     implementation("com.google.zxing:core:3.5.3")
+    // Bloqueo con huella, rostro o el PIN del celular.
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation(project(":camaras"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

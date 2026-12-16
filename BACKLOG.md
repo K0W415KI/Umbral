@@ -5,15 +5,18 @@
 - ✅ 2.0: **Umbral**, una sola app con Equipos, Cámaras y Casa; grupo de la casa con presencia y administradores.
 - ✅ 2.1: avisos por notificaciones sin nube, cámaras encontradas en la red, ícono nuevo.
 - ✅ 2.2: cámaras Dahua/Imou, red de casa (router en sólo lectura), accesibilidad; 2.2.2 sin depender del límite de la API de GitHub.
+- ✅ 2.3: invitaciones a la casa con rol y permisos, personas con usuario y contraseña (entrar desde otro celular, recuperación), permisos en las pestañas, clave de avisos, bloqueo con huella. Requiere Central 1.7.
 
 ## Casa: invitaciones
 Diseño completo en [`docs/invitaciones.md`](docs/invitaciones.md). Requiere el cambio en la Central.
-- ⬜ **Invitar a alguien:** el administrador crea una invitación de un solo uso, con rol y permisos. Umbral arma el mensaje con el link de Tailscale (se comparte sólo la Central) y el enlace `umbral://unirse`. El invitado entra directo, desde cualquier lado.
-- ⬜ **Permisos por miembro:** qué equipos y cámaras ve, si ve el Monitor y si ve dónde están los demás. Los controla la Central, y las pestañas sin permiso no se muestran.
-- ⬜ **Sin invitación no se entra:** el vínculo automático desde el Wi-Fi queda sólo para el primer celular de una casa vacía.
-- ⬜ **Salir de la casa** por cuenta propia, y recordatorio de dejar de compartir la Central en Tailscale al sacar a alguien.
-- ⬜ **Personas con usuario y contraseña:** cada miembro es una persona con varios dispositivos. Entra en un celular nuevo sin pedir otra invitación, recupera la contraseña con un código, y los administradores entran al panel web con su propio usuario (se elimina la cuenta única). Diseño en [`docs/autenticacion.md`](docs/autenticacion.md).
-- ⬜ **Huella o rostro al abrir Umbral** (cada persona lo puede apagar) y siempre para administrar. La clave completa queda protegida por biometría en el Keystore, y otra clave de avisos, que sólo lee novedades, mantiene las notificaciones en segundo plano.
+- ✅ **Invitar a alguien:** el administrador crea una invitación de un solo uso, con rol y permisos. Umbral arma el mensaje con el link de Tailscale (se comparte sólo la Central) y el enlace `umbral://unirse`. El invitado entra directo, desde cualquier lado.
+- ✅ **Permisos por miembro:** qué equipos y cámaras ve, si ve el Monitor y si ve dónde están los demás. Los controla la Central, y las pestañas sin permiso no se muestran.
+- ✅ **Sin invitación no se entra:** el vínculo automático desde el Wi-Fi queda sólo para el primer celular de una casa vacía.
+- ✅ **Salir de la casa** por cuenta propia, y recordatorio de dejar de compartir la Central en Tailscale al sacar a alguien.
+- ✅ **Personas con usuario y contraseña:** cada miembro es una persona con varios dispositivos. Entra en un celular nuevo sin pedir otra invitación y recupera la contraseña con un código. Diseño en [`docs/autenticacion.md`](docs/autenticacion.md). Falta el panel web con el usuario de cada administrador (en la Central).
+- ✅ **Huella o rostro al abrir Umbral** (cada persona lo puede apagar) y siempre para administrar; la clave de avisos, que sólo lee novedades, mantiene las notificaciones en segundo plano.
+- ⬜ **Clave completa cifrada con la huella:** hoy la huella bloquea la app, pero la clave completa sigue guardada como antes (en las preferencias de la app). Falta cifrarla con una llave del Keystore que exija biometría fuerte (`setUserAuthenticationRequired`, invalidada al agregar huellas) y liberarla al desbloquear.
+- ⬜ **Probar en celulares reales:** huella en Android 9–10 y 11+, rostro débil y fuerte, avisos con la app bloqueada, invitado desde afuera con su propia cuenta de Tailscale.
 - ⬜ **Invitado temporal** (próxima versión): acceso que vence solo (por ejemplo, alguien que cuida la casa unos días), con los mismos permisos que un miembro. Aviso a los administradores antes de que venza, y opción de extenderlo.
 
 ## Monitor del sistema

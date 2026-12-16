@@ -131,6 +131,10 @@ fun CasaPantalla(
         }
     }
 
+    val pedirHuella = LocalPedirHuella.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var huella by remember { mutableStateOf(Bloqueo.activo(ctx)) }
+    val hayHuella = remember { Bloqueo.disponible(ctx) }
     var elegibles by remember { mutableStateOf<Pair<List<Elegible>, List<Elegible>>?>(null) }
     var recuperacion by remember { mutableStateOf<Pair<String, String>?>(null) }
     recuperacion?.let { (nombre, codigo) -> RecuperacionDialog(nombre, codigo) { recuperacion = null } }
@@ -147,14 +151,14 @@ fun CasaPantalla(
         ContrasenaDialog(
             crearUsuario = crear, problema = problemaCuenta,
             onGuardar = { usuario, actual, nueva ->
-                scope.launch {
+                pedirHuella(if (crear) "Crear tu usuario" else "Cambiar tu contraseña") { scope.launch {
                     val r = if (crear) Central.crearUsuario(link!!, usuario, nueva) else Central.cambiarContrasena(link!!, actual, nueva)
                     when (r) {
                         is CentralResult.Ok -> { cuenta = null; problemaCuenta = null; avisar(r, if (crear) "Listo: tu usuario es «${usuario.trim().lowercase()}»" else "Cambiaste tu contraseña") }
                         is CentralResult.Rejected -> problemaCuenta = CuentaCasa.mensaje(r.code, r.error, r.detail)
                         else -> problemaCuenta = "La Central no responde"
                     }
-                }
+                } }
             },
             onCancelar = { cuenta = null; problemaCuenta = null },
         )
@@ -174,20 +178,20 @@ fun CasaPantalla(
         elegibles = elegibles,
         onEditar = { if (elegibles == null && link != null) scope.launch { elegibles = Central.elegibles(link) } },
         onCambiar = { m, nombre, admin, permisos ->
-            scope.launch {
+            pedirHuella("Guardar los cambios de ${m.nombre}") { scope.launch {
                 var r: CentralResult<*> = Central.cambiarMiembro(link!!, m.id, nombre.takeIf { it != m.nombre }, admin.takeIf { it != m.admin })
                 if (r is CentralResult.Ok && permisos != null && permisos != m.permisos && !admin) r = Central.permisos(link, m.id, permisos)
                 avisar(r, "Se guardaron los cambios de ${nombre.trim()}")
-            }
+            } }
         },
-        onSacarDispositivo = { m, d -> scope.launch { avisar(Central.sacarDispositivo(link!!, m.id, d.id), "Se sacó ${d.modelo} de ${m.nombre}") } },
+        onSacarDispositivo = { m, d -> pedirHuella("Sacar un dispositivo de ${m.nombre}") { scope.launch { avisar(Central.sacarDispositivo(link!!, m.id, d.id), "Se sacó ${d.modelo} de ${m.nombre}") } } },
         onRecuperacion = { m ->
-            scope.launch {
+            pedirHuella("Código de recuperación para ${m.nombre}") { scope.launch {
                 when (val r = Central.codigoRecuperacion(link!!, m.id)) {
                     is CentralResult.Ok -> recuperacion = m.nombre to r.value
                     else -> avisar(r, "")
                 }
-            }
+            } }
         },
         onMisDispositivos = { misDispositivos = true },
         onSalir = {
@@ -198,13 +202,15 @@ fun CasaPantalla(
                 }
             }
         },
-        onSacar = { m -> scope.launch { avisar(Central.sacarMiembro(link!!, m.id), "${m.nombre} ya no es parte de la casa") } },
+        onSacar = { m -> pedirHuella("Sacar a ${m.nombre} de la casa") { scope.launch { avisar(Central.sacarMiembro(link!!, m.id), "${m.nombre} ya no es parte de la casa") } } },
         onAdministrar = onAdministrar,
-        onInvitar = { invitando = true },
+        onInvitar = { pedirHuella("Invitar a alguien") { invitando = true } },
+        huellaAlAbrir = huella.takeIf { hayHuella },
+        onHuellaAlAbrir = { si -> pedirHuella(if (si) "Pedir huella al abrir" else "Dejar de pedir huella al abrir") { huella = si; Bloqueo.activar(ctx, si) } },
         onEntrar = { entrando = true },
         onCrearUsuario = { cuenta = true },
         onCambiarContrasena = { cuenta = false },
-        onRevocarInvitacion = { i -> scope.launch { avisar(Central.revocarInvitacion(link!!, i.id), "Se revocó la invitación de ${i.nombre}") } },
+        onRevocarInvitacion = { i -> pedirHuella("Revocar la invitación de ${i.nombre}") { scope.launch { avisar(Central.revocarInvitacion(link!!, i.id), "Se revocó la invitación de ${i.nombre}") } } },
         modifier = modifier,
     )
 }
@@ -225,6 +231,9 @@ fun CasaContent(
     onSacarDispositivo: (Miembro, DispositivoCasa) -> Unit = { _, _ -> },
     onRecuperacion: (Miembro) -> Unit = {},
     onMisDispositivos: () -> Unit = {},
+    /** Null si el celular no tiene huella ni bloqueo de pantalla (no se ofrece). */
+    huellaAlAbrir: Boolean? = null,
+    onHuellaAlAbrir: (Boolean) -> Unit = {},
     onSalir: () -> Unit = {},
     onAdministrar: () -> Unit = {},
     onInvitar: () -> Unit = {},
@@ -334,6 +343,9 @@ fun CasaContent(
                         }
                         OutlinedButton(onClick = onMisDispositivos, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Mis dispositivos") }
                     }
+                }
+                huellaAlAbrir?.let { si ->
+                    item { Interruptor("Pedir huella al abrir", "También al volver después de ${Bloqueo.MINUTOS} minutos. Para administrar se pide siempre.", si, onHuellaAlAbrir) }
                 }
                 if (grupo.permisos != PermisosCasa.TODOS) {
                     item {
