@@ -16,6 +16,8 @@ Hoy la Central le da una clave de miembro a cualquier pedido que llegue por Tail
 
 ## El flujo
 
+![Invitar a alguien a la casa](invitacion.png)
+
 1. **Administrador › Casa › Invitar a alguien:**
    - nombre (por ejemplo, «Mamá»);
    - rol: miembro o administrador;
@@ -39,6 +41,12 @@ Hoy la Central le da una clave de miembro a cualquier pedido que llegue por Tail
    - crea el miembro con el nombre, el rol y los permisos de la invitación, y marca el código como usado;
    - devuelve la clave y las direcciones, igual que `/vincular`;
    - anota la novedad `invitacion_usada`: «Mamá se unió con la invitación de Juan».
+
+## Cómo llega el invitado a la PC y a las cámaras
+
+Desde afuera sólo llega a la Central por Tailscale; la Central hace el resto por el Wi-Fi de casa. Siempre empieza el celular, así que la «cuarentena» de la Central compartida no lo afecta.
+
+![Acceso del invitado](acceso-invitado.png)
 
 ## Permisos
 
