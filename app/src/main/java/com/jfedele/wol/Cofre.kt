@@ -36,6 +36,13 @@ interface Cofre {
     /** @throws NecesitaIdentificarse si es de la llave protegida y no hubo huella o PIN hace poco. @throws LlavePerdida */
     fun descifrar(cifrado: String): String
 
+    /**
+     * Si la llave con la que se cifró [cifrado] sigue existiendo, sin pedir identificarse. False sólo cuando se sabe
+     * que se perdió (se sacó el bloqueo de pantalla, o el texto vino de un respaldo de otro celular): ahí hay que volver
+     * a entrar con usuario y contraseña. Si no se puede saber, true.
+     */
+    fun llaveExiste(cifrado: String): Boolean = true
+
     companion object {
         fun esProtegida(cifrado: String) = cifrado.startsWith(PROTEGIDA)
         const val PROTEGIDA = "p1:"
@@ -70,6 +77,17 @@ object CofreAndroid : Cofre {
         cifrado.startsWith(Cofre.PROTEGIDA) -> String(descifrarRsa(b64d.decode(cifrado.removePrefix(Cofre.PROTEGIDA))))
         cifrado.startsWith(Cofre.SIMPLE) -> String(descifrarAes(b64d.decode(cifrado.removePrefix(Cofre.SIMPLE))))
         else -> throw IllegalArgumentException("formato desconocido")
+    }
+
+    override fun llaveExiste(cifrado: String): Boolean {
+        val alias = when {
+            cifrado.startsWith(Cofre.PROTEGIDA) -> PROTEGIDA
+            cifrado.startsWith(Cofre.SIMPLE) -> SIMPLE
+            else -> return true
+        }
+        // getKey no usa la llave: no pide identificarse. Si el Keystore no anda, no se puede saber.
+        val ks = runCatching { ks }.getOrNull() ?: return true
+        return runCatching { ks.getKey(alias, null) != null }.getOrDefault(true)
     }
 
     // ---- simple: AES-GCM

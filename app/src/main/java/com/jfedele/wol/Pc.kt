@@ -34,7 +34,7 @@ data class Pc(
  */
 class PcRepository(
     private val context: Context,
-    private val cofre: Cofre = CofreAndroid,
+    private val cofre: Cofre = cofrePorDefecto,
     /** Si la clave completa va con la llave protegida: bloqueo con huella prendido y un bloqueo de pantalla con qué identificarse. */
     private val proteger: () -> Boolean = { Bloqueo.activo(context) && Bloqueo.disponible(context) },
 ) {
@@ -108,7 +108,7 @@ class PcRepository(
     fun saveCentral(link: CentralLink?) {
         if (link == null) {
             enMemoria = null
-            prefs.edit().remove("central").apply()
+            prefs.edit().remove("central").remove("sinUsuario").apply()
             return
         }
         val o = link.toJson()
@@ -131,6 +131,33 @@ class PcRepository(
         }
         prefs.edit().putString("central", o.toString()).apply()
     }
+
+    /**
+     * En qué estado está la clave completa, sin pedir identificarse. [dispositivoSeguro]: si el celular tiene bloqueo de
+     * pantalla (sin él, Android ya borró la llave protegida, aunque todavía no lo haya dicho).
+     */
+    fun estadoClave(dispositivoSeguro: Boolean): EstadoClave {
+        val o = prefs.getString("central", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return EstadoClave.SIN_VINCULO
+        val cifrada = o.optString("claveCifrada").ifBlank { null } ?: return EstadoClave.LISTA   // en claro (2.2) o sin clave
+        if (Cofre.esProtegida(cifrada)) {
+            if (enMemoria?.first == cifrada) return EstadoClave.LISTA
+            return if (!dispositivoSeguro || !cofre.llaveExiste(cifrada)) EstadoClave.PERDIDA else EstadoClave.BLOQUEADA
+        }
+        // La simple no pide nada: si no se puede leer, la llave no es la de este celular (un respaldo restaurado).
+        if (!cofre.llaveExiste(cifrada)) return EstadoClave.PERDIDA
+        return try {
+            cofre.descifrar(cifrada)
+            EstadoClave.LISTA
+        } catch (e: java.security.KeyStoreException) {
+            EstadoClave.LISTA          // el Keystore no anda: no se puede saber (no pasa en un celular)
+        } catch (e: Exception) {
+            EstadoClave.PERDIDA
+        }
+    }
+
+    /** Si la persona es un miembro migrado que todavía no creó su usuario (según la última respuesta del grupo). */
+    fun sinUsuario(): Boolean = prefs.getBoolean("sinUsuario", false)
+    fun marcarSinUsuario(si: Boolean) { if (si != sinUsuario()) prefs.edit().putBoolean("sinUsuario", si).apply() }
 
     /** Si la clave completa está protegida y todavía no se desbloqueó en esta apertura. */
     fun claveBloqueada(): Boolean {
@@ -173,8 +200,15 @@ class PcRepository(
     }
 
     companion object {
-        /** La clave completa todavía no se desbloqueó con la huella. */
+        /**
+         * La clave completa todavía no se desbloqueó con la huella (o ya no se puede leer). Es sólo una marca dentro de
+         * la app: [Central] nunca la manda.
+         */
         const val SIN_CLAVE = "(bloqueada)"
+
+        /** El cofre que usa la app (en las pruebas, uno de mentira: Robolectric no tiene Android Keystore). */
+        @androidx.annotation.VisibleForTesting
+        internal var cofrePorDefecto: Cofre = CofreAndroid
 
         /** La clave completa ya desbloqueada (y con qué texto cifrado se corresponde), mientras la app esté abierta. */
         @Volatile private var enMemoria: Pair<String, String>? = null
@@ -186,4 +220,16 @@ class PcRepository(
             else { putString("centralSesion", token); putLong("centralSesionVence", vence) }
         }.apply()
     }
+}
+
+/** La clave completa guardada, vista sin pedir identificarse (ver [PcRepository.estadoClave]). */
+enum class EstadoClave {
+    /** Este celular no está en ninguna casa. */
+    SIN_VINCULO,
+    /** Se puede usar: desbloqueada en esta apertura, sin proteger, o en claro (versión anterior). */
+    LISTA,
+    /** Protegida por la huella y sin desbloquear: hay que identificarse. */
+    BLOQUEADA,
+    /** La llave ya no existe (se sacó el bloqueo de pantalla o se restauró un respaldo): hay que volver a entrar. */
+    PERDIDA,
 }

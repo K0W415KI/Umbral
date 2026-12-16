@@ -109,6 +109,7 @@ fun CasaPantalla(
             )
             CentralResult.Unreachable -> ui.copy(cargando = false, problema = "La Central no responde. Revisá que esté prendida y con Tailscale.")
             CentralResult.Unauthorized -> CasaUi(problema = "La Central ya no reconoce este celular. Volvé a vincularlo.")
+            CentralResult.Bloqueada -> ui.copy(cargando = false, problema = "Desbloqueá Umbral con la huella para seguir.")
             is CentralResult.Rejected -> CasaUi(problema = "Este celular todavía no es miembro de la casa. Pedile una invitación a quien administra la Central.")
         }
     }
@@ -119,6 +120,7 @@ fun CasaPantalla(
             is CentralResult.Rejected -> r.detail.ifBlank { "La Central no lo permitió" }
             CentralResult.Unreachable -> "La Central no responde"
             CentralResult.Unauthorized -> "La Central ya no reconoce este celular"
+            CentralResult.Bloqueada -> "Desbloqueá Umbral con la huella para seguir."
         }
         snackbar.showSnackbar(msg)
         if (r is CentralResult.Ok) cargar()

@@ -46,6 +46,10 @@ object Bloqueo {
     fun disponible(ctx: Context): Boolean =
         BiometricManager.from(ctx).canAuthenticate(autenticadores()) == BiometricManager.BIOMETRIC_SUCCESS
 
+    /** Si el celular tiene bloqueo de pantalla (PIN, patrón o contraseña). Sin él no hay llave protegida que valga. */
+    fun dispositivoSeguro(ctx: Context): Boolean =
+        ctx.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure ?: false
+
     /** Si al volver a la app hay que pedir la huella: estuvo en segundo plano [MINUTOS] o más. */
     fun vencido(enSegundoPlanoDesde: Long, ahora: Long): Boolean =
         enSegundoPlanoDesde > 0 && ahora - enSegundoPlanoDesde >= MINUTOS * 60_000L

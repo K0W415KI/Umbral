@@ -45,20 +45,46 @@ class MainActivity : FragmentActivity() {
         if (r.resultCode == RESULT_OK) abrir(conPin = true) else motivo = "No se pudo confirmar que sos vos."
     }
 
+    /** La clave completa, vista sin pedir identificarse (ver [PcRepository.estadoClave]). */
+    private fun estadoClave(): EstadoClave = PcRepository(this).estadoClave(Bloqueo.dispositivoSeguro(this))
+
     /**
-     * Hay algo que proteger: la clave completa está cifrada con la llave protegida, o este celular está en una casa,
-     * la persona no apagó el bloqueo y tiene con qué identificarse.
+     * Hay algo que proteger: la clave completa está protegida y sin desbloquear (o se perdió), o este celular está en
+     * una casa, la persona no apagó el bloqueo y tiene con qué identificarse.
      */
-    private fun hayQueBloquear(): Boolean {
-        val repo = PcRepository(this)
-        return repo.claveBloqueada() || (repo.loadCentral() != null && Bloqueo.activo(this) && Bloqueo.disponible(this))
+    private fun hayQueBloquear(estado: EstadoClave = estadoClave()): Boolean = when (estado) {
+        EstadoClave.BLOQUEADA, EstadoClave.PERDIDA -> true
+        EstadoClave.SIN_VINCULO -> false
+        EstadoClave.LISTA -> Bloqueo.activo(this) && Bloqueo.disponible(this)
+    }
+
+    /** La llave ya no existe: se ofrece entrar de nuevo con el usuario, sin pedir una huella que no puede servir. */
+    private fun marcarLlavePerdida() {
+        llavePerdida = true
+        motivo = if (PcRepository(this).sinUsuario()) {
+            "La clave de Umbral en este celular ya no se puede leer (se sacó el bloqueo de pantalla o se restauró un respaldo). " +
+                "Todavía no habías creado tu usuario: pedile una invitación nueva a un administrador de la casa."
+        } else {
+            "La clave de Umbral en este celular ya no se puede leer (se sacó el bloqueo de pantalla o se restauró un respaldo). " +
+                "Volvé a entrar con tu usuario y contraseña."
+        }
+    }
+
+    private fun cambiarBloqueo(si: Boolean) {
+        bloqueada = si
+        desbloqueadaEnEsteProceso = !si
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) incoming = intent?.dataString
-        bloqueada = savedInstanceState?.getBoolean("bloqueada") ?: hayQueBloquear()
+        // El «bloqueada» guardado sólo vale si el proceso es el mismo (rotar la pantalla): si Android lo mató en segundo
+        // plano, la clave ya no está en memoria y hay que volver a identificarse.
+        val estado = estadoClave()
+        val seguir = savedInstanceState?.getBoolean("bloqueada") == false && desbloqueadaEnEsteProceso && estado != EstadoClave.PERDIDA
+        cambiarBloqueo(if (seguir) false else hayQueBloquear(estado))
+        if (estado == EstadoClave.PERDIDA) marcarLlavePerdida()
         // Una clave que quedó en claro (versión anterior) o con otra llave se vuelve a guardar como corresponde.
         if (!bloqueada) PcRepository(this).reproteger()
         Presencia.programar(this)
@@ -93,15 +119,14 @@ class MainActivity : FragmentActivity() {
         try {
             repo.desbloquear()
             repo.reproteger()
-            bloqueada = false
+            cambiarBloqueo(false)
             motivo = null
         } catch (e: NecesitaIdentificarse) {
             // La identificación no liberó la llave: con el PIN del celular sí. Si ya fue con PIN, no insistir.
             val intento = if (conPin) null else Bloqueo.intentoPin(this, "Desbloquear Umbral")
             if (intento != null) pedirPin.launch(intento) else motivo = "No se pudo leer la clave de este celular. Probá de nuevo."
         } catch (e: LlavePerdida) {
-            llavePerdida = true
-            motivo = "Se sacó el bloqueo de pantalla del celular y la clave de Umbral se borró por seguridad. Volvé a entrar con tu usuario y contraseña."
+            marcarLlavePerdida()
         } catch (e: Exception) {
             motivo = "No se pudo leer la clave de este celular: ${e.message}"
         }
@@ -112,7 +137,7 @@ class MainActivity : FragmentActivity() {
         PcRepository(this).saveCentral(null)
         llavePerdida = false
         motivo = null
-        bloqueada = false
+        cambiarBloqueo(false)
     }
 
     /** Acción de administración: siempre con huella, aunque el bloqueo al abrir esté apagado. */
@@ -133,11 +158,19 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (Bloqueo.vencido(enSegundoPlanoDesde, System.currentTimeMillis()) && hayQueBloquear()) {
-            bloqueada = true
+        val estado = estadoClave()
+        if (Bloqueo.vencido(enSegundoPlanoDesde, System.currentTimeMillis()) && hayQueBloquear(estado)) {
+            cambiarBloqueo(true)
             PcRepository(this).olvidarDeMemoria()
         }
+        // Bloqueada, y mientras tanto se sacó el bloqueo de pantalla: la huella ya no puede servir.
+        if (bloqueada && !llavePerdida && estadoClave() == EstadoClave.PERDIDA) marcarLlavePerdida()
         enSegundoPlanoDesde = 0L
+    }
+
+    companion object {
+        /** Se desbloqueó en este proceso: si Android lo mata, vuelve a false y hay que identificarse de nuevo. */
+        @Volatile private var desbloqueadaEnEsteProceso = false
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -377,7 +410,8 @@ fun WolApp(
                     )
                     refreshAll()
                 }
-                CentralResult.Unauthorized -> toast("La Central rechazó la clave: generá el código de nuevo")
+                CentralResult.Unauthorized -> toast("La Central no reconoce este celular: pedile una invitación a un administrador")
+                CentralResult.Bloqueada -> Unit
                 CentralResult.Unreachable -> toast("Se guardó la Central, pero no respondió. Revisá que esté activa y con Tailscale.")
                 is CentralResult.Rejected -> toast("La Central no dejó ver los equipos: ${r.detail.ifBlank { r.error }}")
             }

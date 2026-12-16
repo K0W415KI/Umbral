@@ -78,6 +78,7 @@ class FuenteCentral(private val link: CentralLink) : FuenteCamaras {
             ?: ResultadoCamaras.Problema("Este celular todavía no es miembro de la casa: abrí la app en el Wi-Fi de casa con Tailscale.")
         CentralResult.Unreachable -> ResultadoCamaras.Problema("La Central no responde")
         CentralResult.Unauthorized -> ResultadoCamaras.Problema("La Central ya no reconoce este celular")
+        CentralResult.Bloqueada -> ResultadoCamaras.Problema("Desbloqueá Umbral con la huella para seguir.")
         is CentralResult.Rejected -> ResultadoCamaras.Problema(r.detail.ifBlank { "La Central no deja ver las cámaras" })
     }
 }
@@ -118,6 +119,7 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
             when (val r = Central.grupo(link)) {
                 is CentralResult.Ok -> {
                     estado.soyAdmin = r.value.administro && r.value.yo != null
+                    repo.marcarSinUsuario(r.value.yo != null && !r.value.tieneUsuario)
                     estado.permisos = r.value.permisos
                     // Vínculos anteriores a la Central 1.7: piden su clave de avisos (una Central vieja contesta 404).
                     var actual = link

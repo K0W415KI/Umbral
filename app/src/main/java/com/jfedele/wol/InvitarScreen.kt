@@ -79,6 +79,7 @@ fun InvitarDialog(link: CentralLink, onCerrar: (creada: Boolean) -> Unit) {
                                 is CentralResult.Rejected -> problema = r.detail.ifBlank { "La Central no lo permitió" }
                                 CentralResult.Unreachable -> problema = "La Central no responde"
                                 CentralResult.Unauthorized -> problema = "La Central ya no reconoce este celular"
+                                CentralResult.Bloqueada -> problema = "Desbloqueá Umbral con la huella para seguir."
                             }
                             enviando = false
                         }

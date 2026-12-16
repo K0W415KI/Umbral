@@ -60,6 +60,8 @@ sealed interface CentralResult<out T> {
     data object Unreachable : CentralResult<Nothing>
     /** La Central entendió y dijo que no (403: sin permiso, 409: dejaría la casa sin administrador…). */
     data class Rejected(val code: Int, val error: String, val detail: String) : CentralResult<Nothing>
+    /** No se mandó nada: la clave completa está bloqueada por la huella (o se perdió). */
+    data object Bloqueada : CentralResult<Nothing>
 }
 
 /** Un miembro de la casa según la Central. [lugar]: "casa", "afuera" o null si no se sabe. */
@@ -266,6 +268,8 @@ object Central {
         link: CentralLink, method: String, path: String, body: String? = null, clave: String = link.key, parse: (String) -> T,
     ): CentralResult<T> =
         withContext(Dispatchers.IO) {
+            // Sin la huella no hay clave: mandar la marca contaría como intento fallido en la Central (y la bloquea).
+            if (clave == PcRepository.SIN_CLAVE || clave.isBlank()) return@withContext CentralResult.Bloqueada
             for (host in orden(link)) {
                 val url = runCatching { URL("http", host, link.port, path) }.getOrNull() ?: continue
                 val conn = runCatching { url.openConnection() as HttpURLConnection }.getOrNull() ?: continue
