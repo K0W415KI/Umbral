@@ -1,7 +1,8 @@
 **Veredicto (re-QA del 16/12/2026, en la PC con emulador): NO APTO.** Los 3 bloqueantes y los 5 mayores están corregidos, cada uno con su test. En el emulador aparecieron 2 problemas más (B1 bis y B2 bis), y el APK de release de Umbral no compilaba; los tres quedaron corregidos. La migración desde la 1.6.2 con los APK de release (R8 y clave fija) anda en un emulador con Android 14. No queda ningún defecto conocido abierto que impida publicar. El NO APTO viene de lo que el emulador no puede probar y el criterio de salida exige en un celular real:
 - el invitado real por Tailscale (prueba 7);
-- el rostro «débil» en Android 9 o 10 (prueba 1.3);
-- terminar en el Moto las pruebas 1.4, 2, 3, 5 y 6 (el Keystore por hardware ya anduvo);
+- terminar en el Moto las pruebas 1.4, 2, 3, 5 y 6 (el Keystore por hardware ya anduvo).
+
+Para Android 9 y 10, el usuario aceptó por escrito el emulador (16/12/2026), con la prueba 1.3 (rostro débil) como excepción. Ver la sección 0.3 quater.
 
 La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celulares, el veredicto pasa a APTO sin cambiar código.
 
@@ -45,7 +46,7 @@ La sección 0 detalla qué falta y cómo probarlo. Si eso sale bien en dos celul
 | n2 (nuevo) | Menor, en el backlog. En el emulador, la pestaña Casa dijo dos veces «La Central no responde» en la primera carga, recién vinculado, y con «Actualizar» anduvo. En el Moto real cargó bien al primer intento (`M-03`): probablemente fue la carga de los emuladores. | — | Emulador A y B; Moto |
 
 **Suites:**
-- Umbral `testDebugUnitTest`: 127 tests, 0 fallan. Hay 6 salteados: el E2E, que sólo corre con la Central viva. Con la Central viva, el E2E pasa 6 de 6.
+- Umbral `testDebugUnitTest`: 130 tests, 0 fallan. Hay 6 salteados: el E2E, que sólo corre con la Central viva. Con la Central viva, el E2E pasa 6 de 6.
 - Central `:app:testDebugUnitTest`: 140 tests, 0 fallan. Hay 1 salteado: el arnés, que sólo corre con `ARNES_VIVO=1`.
 - `assembleDebug` compila en los dos repos.
 - No se commitearon cambios a `screenshots/`: las capturas cambiaron sólo por cómo dibuja esta PC.
@@ -142,10 +143,40 @@ Las pruebas anteriores usaban los APK de debug. Los de release pasan por R8 y se
 
 Queda sin probar la actualización automática de la Central desde GitHub Releases (`Actualizador`): necesita un release publicado. Al publicar, hay que mirar que la Central de la casa pase sola de 1.6.2 a 1.7.0.
 
+### 0.3 quater Android 9 en emulador, con el APK de release
+
+**Aceptación del usuario (16/12/2026, por escrito en la sesión):**
+- Para el criterio 5, el emulador reemplaza al «celular con Android 9 o 10»: B con Android 10 y D (`UmbralD_API28`) con Android 9.
+- **Excepción aceptada:** la prueba 1.3 (rostro débil), que no se puede emular.
+  - Su camino se cubre con `PinAparteTest`: la biometría da OK, la llave sigue cerrada, Umbral pide el PIN aparte y el resultado vuelve. Sin `androidx.fragment` 1.3.0 o posterior, los dos tests fallan.
+  - El rostro débil en un celular real queda sin probar.
+
+Emulador D (Android 9, PIN y huella), con Umbral 2.3.0 de release contra la Central viva del arnés. Se unió «Abuela», con sólo la Notebook, sin presencia y sin cámaras.
+
+| Prueba | Resultado |
+|---|---|
+| 4a Código cambiado → «La invitación no es válida…» | ✅ `D-01` |
+| Unirse con permisos limitados; la clave queda `p1:` | ✅ `D-02` |
+| 1.1 Huella: abre (Keystore de Android 9, `setUserAuthenticationValidityDurationSeconds`) | ✅ `D-03`, `D-04` |
+| 1.2 Apagar la huella: abre sin pedir nada (`s1:`); al prenderla, `p1:` | ✅ `D-05` |
+| 1.4 6 minutos, mismo proceso: pide la huella | ✅ `D-06` |
+| 2 Huella nueva: abre con ella | ✅ `D-09` |
+| 5 Volver enseguida: sigue abierta; proceso matado: pide la huella; sin rechazos | ✅ `D-07`, `D-08` |
+| 6 Avisos con la app cerrada y bloqueada: un pedido, con la clave de avisos («Hubo intentos fallidos…») | ✅ `D-10` |
+| 8 Respaldo (`adb backup`, que en Android 9 aplica `fullBackupContent`): va `bloqueo.xml`, no va `wol.xml` | ✅ `D-11` |
+| 3 Sacar el PIN: «Entrar con mi usuario»; volver a entrar; reabrir sin círculo | ✅ `D-12`, `D-14` |
+| 4b Contraseña mala → «Usuario o contraseña incorrectos.» | ✅ `D-13` |
+| Recuperar la contraseña con un código y entrar | ✅ `D-15` |
+
+**Notas de la corrida:**
+- **M1 con la contraseña buena:** después de los 5 intentos de la prueba 6, el usuario quedó bloqueado. Con la contraseña buena, `/entrar` contestó lo mismo que con una mala, que es lo que pide M1. Se siguió con un código de recuperación.
+- **Respaldo:** en Android 9, `bmgr fullbackup` no respalda una app detenida (`force-stop`), por eso se usó `adb backup` con la app abierta.
+- **Volcado de pantalla:** en Android 9, `uiautomator` a veces no actualiza el volcado. Donde hizo falta, la evidencia es la captura.
+
 ### 0.4 Lo que queda para un celular real
 
 Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con Android 11 o posterior y en uno con Android 9 o 10, más los puntos que siguen.
-- **1.3, rostro «débil»** (Android 9 o 10): desbloquear con el rostro. Tiene que pedir además el PIN y abrir.
+- **1.3, rostro «débil»** (Android 9 o 10): excepción aceptada por el usuario; si aparece un celular así, probarla igual.
 - **7, invitado real por Tailscale**, completa:
   - compartir la Central con otra cuenta de Tailscale;
   - abrir el enlace desde WhatsApp;
@@ -168,8 +199,8 @@ Con esto el veredicto pasa a APTO: las pruebas 1.3 y 7 bien en un celular con An
 | 1. B1, B2 y B3 corregidos con test | ✅ |
 | 2. M1 a M5 corregidos | ✅ (los cinco) |
 | 3. Los tests de `docs/qa/arnes/` pasan y están en los repos | ✅ Central: `HallazgosQaTest` y `GrupoIlegibleTest`. Umbral: `BloqueoSinCredencialTest`, `RecreadaTest` y `E2EContraCentralTest`, que se saltea sin la Central viva y pasa 6 de 6 con ella. |
-| 4. Suites en verde y `assembleDebug` | ✅ Umbral 127 y Central 140 |
-| 5. Pruebas manuales 1 a 7 en un celular con Android 11 o posterior y en uno con Android 9 o 10 | ⏳ En emulador salen todas, salvo la 1.3 y la 7, que no se pueden emular. **Falta en celulares reales.** |
+| 4. Suites en verde y `assembleDebug` | ✅ Umbral 130 y Central 140 |
+| 5. Pruebas manuales 1 a 7 en un celular con Android 11 o posterior y en uno con Android 9 o 10 | ⏳ **Android 9 y 10:** en emulador, aceptado por el usuario; salen todas, con la 1.3 como excepción aceptada (sección 0.3 quater). **Android 11 o posterior (Moto real):** salieron 1.1, 1.2 y el rostro; faltan 1.4, 2, 3, 5 y 6. **La 7 falta en todos.** |
 | 6. Notas del release | ✅ Borrador abajo |
 
 ### 0.6 Notas del release (borrador)

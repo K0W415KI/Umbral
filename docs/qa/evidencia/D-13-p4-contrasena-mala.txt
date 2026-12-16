@@ -1,0 +1,1 @@
+Usuario o contraseña incorrectos. (ver la captura; en Android 9 el volcado no muestra el texto de los campos)
