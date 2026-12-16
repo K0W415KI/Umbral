@@ -92,10 +92,8 @@ object BuscarCentral {
             c.setRequestProperty("X-Central-App", "wol")
             c.setRequestProperty("Content-Type", "application/json")
             val cuerpo = JSONObject().put("dispositivo", "${Build.MANUFACTURER} ${Build.MODEL}".trim()).toString().toByteArray()
-            c.setFixedLengthStreamingMode(cuerpo.size)
             c.outputStream.use { it.write(cuerpo) }
-            val codigo = c.responseCode
-            val texto = (if (codigo < 400) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            val (codigo, texto) = Http.leer(c)
             when (codigo) {
                 201 -> parseVinculo(texto)?.let { ResultadoVinculo.Ok(it) } ?: ResultadoVinculo.Error("respuesta inesperada")
                 // En las Centrales anteriores a la 1.3.0 la ruta no existe y pide clave.

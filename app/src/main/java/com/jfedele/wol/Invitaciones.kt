@@ -169,10 +169,10 @@ object CuentaCasa {
                     c.setRequestProperty("X-Central-App", "wol")
                     c.setRequestProperty("Content-Type", "application/json")
                     c.setRequestProperty("Accept", "application/json")
-                    c.setFixedLengthStreamingMode(bytes.size)
+                    // Sin modo «streaming»: con él, un 401 (que la Central manda con WWW-Authenticate) deja sin cuerpo
+                    // al HttpURLConnection de la JVM y se pierde el motivo («credenciales», «codigo_invalido»…).
                     c.outputStream.use { it.write(bytes) }
-                    val codigo = c.responseCode
-                    val texto = (if (codigo < 400) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                    val (codigo, texto) = Http.leer(c)
                     val o = runCatching { JSONObject(texto) }.getOrDefault(JSONObject())
                     return@withContext if (codigo in 200..299) ResultadoCuenta.Ok(host to o)
                     else {

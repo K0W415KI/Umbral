@@ -260,12 +260,10 @@ class CentralAdmin(
                         c.doOutput = true
                         c.setRequestProperty("Content-Type", "application/json")
                         val b = cuerpo.toString().toByteArray(Charsets.UTF_8)
-                        c.setFixedLengthStreamingMode(b.size)
                         c.outputStream.use { it.write(b) }
                     }
-                    val codigo = c.responseCode
+                    val (codigo, datos) = Http.leerBytes(c)
                     onHost(host)
-                    val datos = (if (codigo < 400) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
                     val error = runCatching { JSONObject(String(datos, Charsets.UTF_8)) }.getOrNull()
                     return@withContext when {
                         codigo in 200..299 -> AdminResult.Ok(Cuerpo(datos))
