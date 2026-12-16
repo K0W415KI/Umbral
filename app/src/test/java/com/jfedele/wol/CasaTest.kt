@@ -47,6 +47,13 @@ class CasaTest {
         assertEquals(PermisosCasa.TODOS, viejo.permisos)
     }
 
+    @Test fun sinPermisoNoSeVenLasPestanas() {
+        assertEquals(Pestana.entries, pestanasVisibles(PermisosCasa.TODOS))
+        assertEquals(listOf(Pestana.CAMARAS, Pestana.CASA), pestanasVisibles(PermisosCasa(equipos = emptySet())))
+        assertEquals(listOf(Pestana.CASA), pestanasVisibles(PermisosCasa(equipos = emptySet(), camaras = emptySet())))
+        assertEquals(Pestana.entries, pestanasVisibles(PermisosCasa(equipos = setOf("pc"), camaras = setOf("c1"))))
+    }
+
     @Test fun direccionParaEntrarDesdeUnCelularNuevo() {
         assertEquals(listOf("100.64.0.10"), direccionesParaEntrar("", "100.64.0.10"))
         assertEquals(listOf("central.tailnet.ts.net"), direccionesParaEntrar(" central.tailnet.ts.net ", "100.64.0.10"))

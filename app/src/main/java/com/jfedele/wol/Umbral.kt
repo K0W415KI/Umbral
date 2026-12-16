@@ -41,6 +41,8 @@ class EstadoUmbral(central: CentralLink?) {
     val administrar = mutableStateOf(false)
     val update = mutableStateOf<UpdateUi?>(null)
     var soyAdmin by mutableStateOf(false)
+    /** Lo que este celular puede ver y usar según la Central (sin pestañas de lo que no tiene permiso). */
+    var permisos by mutableStateOf(PermisosCasa.TODOS)
     var revisoActualizacion = false
     var buscoCentral = false
     /** Vínculo recién conseguido con una invitación o con usuario y contraseña: Equipos lo toma y suma las PC. */
@@ -51,6 +53,15 @@ enum class Pestana(val titulo: String, val icono: ImageVector, val iconoElegido:
     EQUIPOS("Equipos", Icons.Outlined.Computer, Icons.Filled.Computer),
     CAMARAS("Cámaras", Icons.Outlined.Videocam, Icons.Filled.Videocam),
     CASA("Casa", Icons.Outlined.Home, Icons.Filled.Home),
+}
+
+/** Las pestañas que se ven con estos permisos: Casa siempre. */
+fun pestanasVisibles(p: PermisosCasa): List<Pestana> = Pestana.entries.filter {
+    when (it) {
+        Pestana.EQUIPOS -> p.veEquipos
+        Pestana.CAMARAS -> p.veCamaras
+        Pestana.CASA -> true
+    }
 }
 
 /** Las cámaras salen de la Central con la clave de miembro de este celular. */
@@ -107,6 +118,7 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
             when (val r = Central.grupo(link)) {
                 is CentralResult.Ok -> {
                     estado.soyAdmin = r.value.administro && r.value.yo != null
+                    estado.permisos = r.value.permisos
                     // Vínculos anteriores a la Central 1.7: piden su clave de avisos (una Central vieja contesta 404).
                     var actual = link
                     if (link.claveAvisos == null && r.value.yo != null) {
@@ -161,6 +173,10 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
         return
     }
 
+    // Sin permiso para equipos o cámaras, esas pestañas no se muestran (Casa siempre está).
+    val pestanas = pestanasVisibles(estado.permisos)
+    if (pestana !in pestanas) pestana = Pestana.CASA
+
     // Con una cámara en pantalla completa la barra de pestañas se esconde (el módulo avisa al entrar y al salir).
     var pantallaCompleta by remember { mutableStateOf(false) }
     if (pestana != Pestana.CAMARAS) pantallaCompleta = false
@@ -169,7 +185,7 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (!pantallaCompleta) NavigationBar {
-                Pestana.entries.forEach { p ->
+                pestanas.forEach { p ->
                     NavigationBarItem(
                         selected = pestana == p,
                         onClick = { pestana = p },
@@ -201,6 +217,12 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
                     repo.saveCentral(link)
                     estado.vinculoNuevo = link
                     pestana = Pestana.EQUIPOS
+                },
+                onDesvinculado = {
+                    estado.central.value = null
+                    repo.saveCentral(null)
+                    estado.permisos = PermisosCasa.TODOS
+                    estado.soyAdmin = false
                 },
                 modifier = m,
             )

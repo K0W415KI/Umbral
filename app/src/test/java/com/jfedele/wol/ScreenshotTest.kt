@@ -129,6 +129,14 @@ class ScreenshotTest {
         )
     }
 
+    @Test fun casaSinUsuarioDark() = shot("17_casa_crear_usuario", true) {
+        CasaContent(
+            CasaUi(grupo.copy(yo = "m3", administro = false, tieneUsuario = false,
+                permisos = PermisosCasa(equipos = setOf("pc"), monitor = false, presencia = true))),
+            hayCentral = true, ahora = ahora,
+        )
+    }
+
     @Test fun redDeCasaDark() = shot("13_red_de_casa", true) {
         CentralAdminContent(
             AdminUi(

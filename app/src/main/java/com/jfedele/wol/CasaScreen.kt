@@ -7,6 +7,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -89,6 +91,8 @@ fun CasaPantalla(
     onAdministrar: () -> Unit,
     /** Entró con su usuario desde este celular: hay vínculo nuevo con la Central. */
     onVinculado: (CentralLink) -> Unit = {},
+    /** Se fue de la casa: este celular deja de estar vinculado. */
+    onDesvinculado: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -127,6 +131,12 @@ fun CasaPantalla(
         }
     }
 
+    var elegibles by remember { mutableStateOf<Pair<List<Elegible>, List<Elegible>>?>(null) }
+    var recuperacion by remember { mutableStateOf<Pair<String, String>?>(null) }
+    recuperacion?.let { (nombre, codigo) -> RecuperacionDialog(nombre, codigo) { recuperacion = null } }
+    var misDispositivos by remember { mutableStateOf(false) }
+    if (misDispositivos && link != null) MisDispositivosDialog(link) { misDispositivos = false }
+
     var entrando by remember { mutableStateOf(false) }
     if (entrando) EntrarDialog(onListo = { entrando = false; onVinculado(it) }, onCancelar = { entrando = false })
 
@@ -161,10 +171,31 @@ fun CasaPantalla(
         snackbar = snackbar,
         onRefrescar = { scope.launch { cargar() } },
         onMiNombre = { n -> scope.launch { avisar(Central.miNombre(link!!, n), "Listo: ahora sos «${n.trim()}»") } },
-        onCambiar = { m, nombre, admin ->
+        elegibles = elegibles,
+        onEditar = { if (elegibles == null && link != null) scope.launch { elegibles = Central.elegibles(link) } },
+        onCambiar = { m, nombre, admin, permisos ->
             scope.launch {
-                val r = Central.cambiarMiembro(link!!, m.id, nombre.takeIf { it != m.nombre }, admin.takeIf { it != m.admin })
+                var r: CentralResult<*> = Central.cambiarMiembro(link!!, m.id, nombre.takeIf { it != m.nombre }, admin.takeIf { it != m.admin })
+                if (r is CentralResult.Ok && permisos != null && permisos != m.permisos && !admin) r = Central.permisos(link, m.id, permisos)
                 avisar(r, "Se guardaron los cambios de ${nombre.trim()}")
+            }
+        },
+        onSacarDispositivo = { m, d -> scope.launch { avisar(Central.sacarDispositivo(link!!, m.id, d.id), "Se sacó ${d.modelo} de ${m.nombre}") } },
+        onRecuperacion = { m ->
+            scope.launch {
+                when (val r = Central.codigoRecuperacion(link!!, m.id)) {
+                    is CentralResult.Ok -> recuperacion = m.nombre to r.value
+                    else -> avisar(r, "")
+                }
+            }
+        },
+        onMisDispositivos = { misDispositivos = true },
+        onSalir = {
+            scope.launch {
+                when (val r = Central.salirDeLaCasa(link!!)) {
+                    is CentralResult.Ok -> onDesvinculado()
+                    else -> avisar(r, "")
+                }
             }
         },
         onSacar = { m -> scope.launch { avisar(Central.sacarMiembro(link!!, m.id), "${m.nombre} ya no es parte de la casa") } },
@@ -187,8 +218,14 @@ fun CasaContent(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onRefrescar: () -> Unit = {},
     onMiNombre: (String) -> Unit = {},
-    onCambiar: (Miembro, String, Boolean) -> Unit = { _, _, _ -> },
+    elegibles: Pair<List<Elegible>, List<Elegible>>? = null,
+    onEditar: () -> Unit = {},
+    onCambiar: (Miembro, String, Boolean, PermisosCasa?) -> Unit = { _, _, _, _ -> },
     onSacar: (Miembro) -> Unit = {},
+    onSacarDispositivo: (Miembro, DispositivoCasa) -> Unit = { _, _ -> },
+    onRecuperacion: (Miembro) -> Unit = {},
+    onMisDispositivos: () -> Unit = {},
+    onSalir: () -> Unit = {},
     onAdministrar: () -> Unit = {},
     onInvitar: () -> Unit = {},
     onEntrar: () -> Unit = {},
@@ -202,6 +239,7 @@ fun CasaContent(
     var editando by remember { mutableStateOf<Miembro?>(null) }
     var renombrandome by remember { mutableStateOf(false) }
     var revocando by remember { mutableStateOf<InvitacionPendiente?>(null) }
+    var saliendo by remember { mutableStateOf(false) }
     val grupo = ui.grupo
 
     Scaffold(
@@ -289,11 +327,28 @@ fun CasaContent(
                         Icon(Icons.Outlined.Edit, contentDescription = "Cambiar mi nombre", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     })
                 }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        if (grupo.tieneUsuario) {
+                            OutlinedButton(onClick = onCambiarContrasena, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Contraseña") }
+                        }
+                        OutlinedButton(onClick = onMisDispositivos, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Mis dispositivos") }
+                    }
+                }
+                if (grupo.permisos != PermisosCasa.TODOS) {
+                    item {
+                        Text(
+                            "Lo que podés ver: ${grupo.permisos.resumen().replaceFirstChar { it.lowercase() }}.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
             }
             if (otros.isNotEmpty()) {
                 item { Seccion("Los demás") }
                 items(otros, key = { it.id }) { m ->
-                    TarjetaMiembro(m, ahora, esYo = false, onClick = if (grupo.administro) ({ editando = m }) else null)
+                    TarjetaMiembro(m, ahora, esYo = false, onClick = if (grupo.administro) ({ editando = m; onEditar() }) else null)
                 }
             } else if (!grupo.administro) {
                 item {
@@ -329,11 +384,20 @@ fun CasaContent(
                 }
                 item {
                     Text(
-                        "Como administrador podés tocar a cualquiera para cambiarle el nombre, nombrarlo administrador o sacarlo de la casa.",
+                        "Como administrador podés tocar a cualquiera para cambiarle el nombre, los permisos, nombrarlo administrador o sacarlo de la casa.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
+                }
+            }
+            if (yo != null) {
+                item {
+                    TextButton(
+                        onClick = { saliendo = true },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text("Salir de la casa") }
                 }
             }
         }
@@ -369,9 +433,26 @@ fun CasaContent(
     editando?.let { m ->
         MiembroDialog(
             m = m,
-            onGuardar = { nombre, admin -> editando = null; onCambiar(m, nombre, admin) },
+            elegibles = elegibles,
+            onGuardar = { nombre, admin, permisos -> editando = null; onCambiar(m, nombre, admin, permisos) },
             onSacar = { editando = null; onSacar(m) },
+            onSacarDispositivo = { d -> editando = null; onSacarDispositivo(m, d) },
+            onRecuperacion = { editando = null; onRecuperacion(m) },
             onCancelar = { editando = null },
+        )
+    }
+
+    if (saliendo) {
+        AlertDialog(
+            onDismissRequest = { saliendo = false },
+            title = { Text("¿Salir de la casa?") },
+            text = { Text("Este celular deja de poder encender equipos, ver las cámaras y ver a los demás. Para volver vas a necesitar una invitación nueva.") },
+            confirmButton = {
+                TextButton(onClick = { saliendo = false; onSalir() }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text("Salir")
+                }
+            },
+            dismissButton = { TextButton(onClick = { saliendo = false }) { Text("Cancelar") } },
         )
     }
 }
@@ -522,16 +603,34 @@ private fun NombreDialog(titulo: String, inicial: String, onListo: (String) -> U
     )
 }
 
+/**
+ * Ficha de una persona para un administrador: nombre, rol, permisos, sus dispositivos, código de recuperación de
+ * contraseña y sacarla de la casa.
+ */
 @Composable
-private fun MiembroDialog(m: Miembro, onGuardar: (String, Boolean) -> Unit, onSacar: () -> Unit, onCancelar: () -> Unit) {
+private fun MiembroDialog(
+    m: Miembro,
+    elegibles: Pair<List<Elegible>, List<Elegible>>?,
+    onGuardar: (String, Boolean, PermisosCasa?) -> Unit,
+    onSacar: () -> Unit,
+    onSacarDispositivo: (DispositivoCasa) -> Unit,
+    onRecuperacion: () -> Unit,
+    onCancelar: () -> Unit,
+) {
     var nombre by remember { mutableStateOf(m.nombre) }
     var admin by remember { mutableStateOf(m.admin) }
+    var permisos by remember { mutableStateOf(m.permisos) }
     var confirmarSacar by remember { mutableStateOf(false) }
     if (confirmarSacar) {
         AlertDialog(
             onDismissRequest = { confirmarSacar = false },
             title = { Text("¿Sacar a ${m.nombre} de la casa?") },
-            text = { Text("Su celular deja de poder encender equipos, ver las cámaras y ver a los demás. Puede volver a unirse desde el Wi-Fi de casa.") },
+            text = {
+                Text(
+                    "Sus celulares dejan de poder encender equipos, ver las cámaras y ver a los demás. Para volver va a necesitar una invitación nueva.\n\n" +
+                        "Acordate de dejar de compartirle la Central en Tailscale (consola de Tailscale › Machines › la Central › Share).",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = onSacar, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                     Text("Sacar")
@@ -545,21 +644,29 @@ private fun MiembroDialog(m: Miembro, onGuardar: (String, Boolean) -> Unit, onSa
         onDismissRequest = onCancelar,
         title = { Text(m.nombre) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                m.usuario?.let { Text("Usuario: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 OutlinedTextField(nombre, { nombre = it.take(40) }, singleLine = true, label = { Text("Nombre") })
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(value = admin, role = Role.Switch, onValueChange = { admin = it }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Administra la casa", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Puede sumar y sacar gente y cambiar la Central",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                Interruptor("Administra la casa", "Puede invitar, sacar gente y cambiar la Central. Ve todo.", admin) { admin = it }
+                val p = permisos
+                if (!admin && p != null) {
+                    Text("Qué puede ver y usar", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    PermisosEditor(p, elegibles?.first, elegibles?.second) { permisos = it }
+                }
+                if (m.dispositivos.isNotEmpty()) {
+                    Text("Sus dispositivos", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    m.dispositivos.forEach { d ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(d.modelo)
+                                Text("Usado ${haceCuanto(d.ultimo)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { onSacarDispositivo(d) }) { Text("Sacar") }
+                        }
                     }
-                    Switch(checked = admin, onCheckedChange = null)
+                }
+                if (m.usuario != null) {
+                    TextButton(onClick = onRecuperacion) { Text("Generar código de recuperación") }
                 }
                 TextButton(
                     onClick = { confirmarSacar = true },
@@ -568,8 +675,79 @@ private fun MiembroDialog(m: Miembro, onGuardar: (String, Boolean) -> Unit, onSa
             }
         },
         confirmButton = {
-            TextButton(onClick = { onGuardar(nombre, admin) }, enabled = nombre.isNotBlank()) { Text("Guardar") }
+            TextButton(onClick = { onGuardar(nombre, admin, permisos) }, enabled = nombre.isNotBlank()) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
+}
+
+/** El código de recuperación recién generado: se muestra una vez y se puede compartir. */
+@Composable
+private fun RecuperacionDialog(nombre: String, codigo: String, onListo: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val texto = "Tu código para elegir una contraseña nueva en Umbral es:\n$codigo\n\n" +
+        "En Umbral: Casa › ¿Ya sos miembro? Entrá con tu usuario › Olvidé mi contraseña. Vence en 48 horas y sirve una sola vez."
+    AlertDialog(
+        onDismissRequest = onListo,
+        title = { Text("Código para $nombre") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Con este código $nombre elige una contraseña nueva. Vence en 48 horas y sirve una sola vez.")
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(codigo, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val enviar = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, texto)
+                ctx.startActivity(android.content.Intent.createChooser(enviar, "Mandar el código").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }) { Text("Compartir") }
+        },
+        dismissButton = { TextButton(onClick = onListo) { Text("Listo") } },
+    )
+}
+
+/** Mis dispositivos: los celulares y tablets con los que entré; puedo sacar cualquiera menos este. */
+@Composable
+private fun MisDispositivosDialog(link: CentralLink, onCerrar: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var lista by remember { mutableStateOf<List<DispositivoCasa>?>(null) }
+    var problema by remember { mutableStateOf<String?>(null) }
+    suspend fun cargar() {
+        when (val r = Central.misDispositivos(link)) {
+            is CentralResult.Ok -> lista = r.value
+            is CentralResult.Rejected -> problema = r.detail.ifBlank { "La Central no lo permitió" }
+            else -> problema = "La Central no responde"
+        }
+    }
+    LaunchedEffect(link) { cargar() }
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Mis dispositivos") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val l = lista
+                when {
+                    problema != null -> Text(problema!!, color = MaterialTheme.colorScheme.error)
+                    l == null -> CircularProgressIndicator()
+                    else -> l.forEach { d ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(d.modelo + if (d.este) " (este)" else "")
+                                Text("Usado ${haceCuanto(d.ultimo)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (!d.este) TextButton(onClick = { scope.launch { Central.sacarMiDispositivo(link, d.id); cargar() } }) { Text("Sacar") }
+                        }
+                    }
+                }
+                Text(
+                    "Si no reconocés alguno, sacalo y cambiá tu contraseña.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onCerrar) { Text("Listo") } },
     )
 }
