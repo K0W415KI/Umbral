@@ -48,6 +48,23 @@ Desde afuera sólo llega a la Central por Tailscale; la Central hace el resto po
 
 ![Acceso del invitado](acceso-invitado.png)
 
+## Invitado fuera de casa
+
+No necesita pisar la casa, ni para unirse ni para usar la app:
+
+- **Para unirse:** el enlace trae la IP de Tailscale y el nombre MagicDNS de la Central, así que Umbral va directo a `/unirse` por Tailscale, sin buscar la Central en el Wi-Fi.
+- **Para usarla:** todo pasa por la Central: encender, Monitor, video por la pasarela y PTZ. En la pestaña Casa aparece como «afuera».
+- **Avisos:** Umbral le pregunta a la Central cada 15 minutos por Tailscale, igual que a cualquier miembro.
+
+| Tema | Qué pasa | Qué hacemos |
+|---|---|---|
+| **Tailscale apagado** | No llega a la Central: ni la app ni los avisos funcionan | Mensaje claro, «Prendé Tailscale», con botón para abrirlo. En las instrucciones de la invitación: activar Tailscale como VPN siempre activa. |
+| **Otra VPN en el celular** | Android permite una sola VPN a la vez: si usa otra (la del trabajo, por ejemplo), Tailscale se apaga | Avisarlo en la pantalla de bienvenida. |
+| **Calidad del video** | El video sale por la subida de internet de casa, pasando por la Central. Si Tailscale no logra conexión directa entre los dos (pasa a veces con CGNAT), usa sus servidores de relevo y puede andar más lento | Elegir una calidad más baja, opción que ya existe en el módulo de cámaras. Probarlo con un invitado real. |
+| **Varios mirando a la vez** | Cada persona mirando desde afuera es otro video pasando por la Central y por la subida de casa | Para una familia alcanza. Si hiciera falta, limitar los videos simultáneos en la pasarela. |
+| **Nunca va a la casa** | Usa siempre la pasarela, nunca la conexión directa por el Wi-Fi | No hace falta nada. |
+| **La invitación vence antes de que instale todo** | `/unirse` responde 410 `invitacion_vencida` | Umbral le muestra «Pedile una invitación nueva a [admin]», y el administrador genera otra en un toque. |
+
 ## Permisos
 
 Lo define el administrador al invitar y lo puede cambiar después desde la ficha del miembro. Un administrador tiene todos.
