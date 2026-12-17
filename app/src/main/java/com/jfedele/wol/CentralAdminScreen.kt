@@ -352,17 +352,24 @@ fun CentralAdminScreen(
     }
 
     aRevocar?.let { d ->
-        AlertDialog(
-            onDismissRequest = { aRevocar = null },
-            title = { Text("¿Revocar ${d.nombre}?") },
-            text = { Text("${nombreApp(d.app)} en ese celular deja de llegar a la Central hasta que se vuelva a vincular.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    aRevocar = null
-                    scope.launch { resolver(cliente.revocar(d.id))?.let { aviso("Revocado"); cargar() } }
-                }) { Text("Revocar") }
+        ConfirmarRevocar(
+            d,
+            onRevocar = {
+                aRevocar = null
+                scope.launch {
+                    resolver(cliente.revocar(d.id))?.let {
+                        aviso(if (d.unico && d.tieneUsuario) "Revocado: ${d.nombre} se quedó sin dispositivos" else "Revocado")
+                        cargar()
+                    }
+                }
             },
-            dismissButton = { TextButton(onClick = { aRevocar = null }) { Text("Cancelar") } },
+            onSacarPersona = d.persona?.let { id ->
+                {
+                    aRevocar = null
+                    scope.launch { resolver(cliente.sacarPersona(id))?.let { aviso("${d.nombre} ya no es parte de la casa"); cargar() } }
+                }
+            },
+            onCancelar = { aRevocar = null },
         )
     }
 
@@ -746,6 +753,62 @@ private fun Actualizaciones(
     }
 }
 
+/**
+ * Confirmación para revocar un dispositivo. Si es el último de su persona lo dice: sin usuario, la persona sale de la
+ * casa con él; con usuario, queda sin dispositivos y se ofrece sacarla. Si administra, lo advierte de forma explícita
+ * (sin dispositivos sigue administrando y cuenta como administradora). [onSacarPersona] null: Central anterior a la
+ * 1.7.2, que no dice de quién es.
+ */
+@Composable
+internal fun ConfirmarRevocar(d: AdminDispositivo, onRevocar: () -> Unit, onSacarPersona: (() -> Unit)?, onCancelar: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val que = d.modelo.ifBlank { nombreApp(d.app) }
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("¿Revocar $que de ${d.nombre}?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Vinculado ${fecha(d.creado)} · último uso ${fecha(d.ultimo)}",
+                    style = MaterialTheme.typography.bodySmall.merge(Tabular), color = cs.onSurfaceVariant,
+                )
+                when {
+                    d.unico && !d.tieneUsuario -> Advertencia("Es el único dispositivo de ${d.nombre} y no tiene usuario: al revocarlo, ${d.nombre} sale de la casa.")
+                    d.unico -> Advertencia("${d.nombre} se queda sin dispositivos. Con su usuario puede volver a entrar; si ya no usa la casa, sacala.")
+                    else -> Text("Ese dispositivo deja de llegar a la Central. Con su usuario puede volver a sumarlo.")
+                }
+                if (d.unico && d.admin) {
+                    Advertencia(
+                        if (d.tieneUsuario) "${d.nombre} administra la casa: sin dispositivos sigue administrando y cuenta como administradora aunque nadie la use. Si es un registro viejo, sacala (si es la única que administra, nombrá a otra persona antes)."
+                        else "${d.nombre} administra la casa: deja de hacerlo. Si es la única que administra, la Central no lo permite: nombrá a otra persona antes.",
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = onRevocar, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) {
+                    Text(if (d.unico && !d.tieneUsuario) "Revocar y sacar a ${d.nombre}" else if (d.unico) "Revocar sólo el dispositivo" else "Revocar")
+                }
+                if (d.unico && d.tieneUsuario && onSacarPersona != null) {
+                    TextButton(onClick = onSacarPersona, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) {
+                        Text("Sacar a ${d.nombre} de la casa")
+                    }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
+}
+
+/** Un aviso que no se puede pasar por alto (fondo de error). */
+@Composable
+internal fun Advertencia(texto: String) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Text(texto, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 @Composable
 private fun Vinculos(
     dispositivos: List<AdminDispositivo>?,
@@ -764,8 +827,14 @@ private fun Vinculos(
                 Icon(if (d.app == "camaras") Icons.Rounded.Videocam else Icons.Rounded.PowerSettingsNew, null, tint = cs.onSurfaceVariant)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("${d.nombre} · ${nombreApp(d.app)}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Último uso ${fecha(d.ultimo)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    Text(
+                        "${d.nombre} · ${d.modelo.ifBlank { nombreApp(d.app) }}" + if (d.admin) " · administra" else "",
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "Último uso ${fecha(d.ultimo)}" + if (d.unico) " · su único dispositivo" else "",
+                        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                    )
                 }
                 TextButton(onClick = { onRevocar(d) }, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) { Text("Revocar") }
             }

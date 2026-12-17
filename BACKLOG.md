@@ -26,6 +26,7 @@ Del informe [`docs/qa/informe-2.3-central-1.7.md`](docs/qa/informe-2.3-central-1
 - ⬜ **m10:** `FLAG_SECURE` sólo mientras está bloqueada: la miniatura de Recientes se toma desbloqueada (cámaras, casa). Decidir si se pone siempre (impide también las capturas de pantalla).
 - ✅ **n1:** sin permiso de presencia, en Casa los demás figuraban «Se conectó hace 20803 días» (el `ultimo` nulo se mostraba como 1970). Ahora dice «No sabés dónde está».
 - ⬜ **n2:** en el emulador, la pestaña Casa dijo «La Central no responde» en la primera carga recién vinculado; con «Actualizar» anduvo. En el Moto real cargó bien al primer intento, así que probablemente fue la carga de los emuladores. Aparte de eso, `Central.request` toma cualquier código inesperado (500, 503 `grupo_ilegible`) como «no responde»: conviene mostrar «La Central tuvo un problema» en esos casos.
+- 🔶 **Central issue #10 (2.3.2):** sacar o revocar el último dispositivo de una persona (ficha en Casa y *Administrar la Central*) avisa que se queda sin dispositivos y ofrece sacarla; si administra, lo advierte. Falta probarlo en el emulador con la Central 1.7.2 (guion en el PR de la Central). La ficha de una persona (`MiembroDialog`) no se puede dibujar en Robolectric (agota la memoria midiendo texto, también antes de este cambio): se prueba la confirmación sola.
 - ✅ **m7:** sacar un dispositivo propio pide la huella, como el resto de lo que se administra.
 - ✅ **m11:** `docs/autenticacion.md` ya no se contradice (huella nueva: sigue andando; sin biometría ni bloqueo: no pide nada al abrir).
 
