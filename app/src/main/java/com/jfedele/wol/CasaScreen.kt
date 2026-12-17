@@ -191,7 +191,14 @@ fun CasaPantalla(
                 avisar(r, "Se guardaron los cambios de ${nombre.trim()}")
             } }
         },
-        onSacarDispositivo = { m, d -> pedirHuella("Sacar un dispositivo de ${m.nombre}") { scope.launch { avisar(Central.sacarDispositivo(link!!, m.id, d.id), "Se sacó ${d.modelo} de ${m.nombre}") } } },
+        onSacarDispositivo = { m, d ->
+            val listo = when {
+                m.dispositivos.size > 1 -> "Se sacó ${d.modelo} de ${m.nombre}"
+                m.usuario == null -> "Se sacó ${d.modelo}: ${m.nombre} salió de la casa"
+                else -> "Se sacó ${d.modelo}: ${m.nombre} se quedó sin dispositivos"
+            }
+            pedirHuella("Sacar un dispositivo de ${m.nombre}") { scope.launch { avisar(Central.sacarDispositivo(link!!, m.id, d.id), listo) } }
+        },
         onRecuperacion = { m ->
             pedirHuella("Código de recuperación para ${m.nombre}") { scope.launch {
                 when (val r = Central.codigoRecuperacion(link!!, m.id)) {
@@ -640,6 +647,11 @@ private fun MiembroDialog(
     var admin by remember { mutableStateOf(m.admin) }
     var permisos by remember { mutableStateOf(m.permisos) }
     var confirmarSacar by remember { mutableStateOf(false) }
+    var aSacar by remember { mutableStateOf<DispositivoCasa?>(null) }
+    aSacar?.let { d ->
+        ConfirmarSacarDispositivo(m, d, onSoloDispositivo = { onSacarDispositivo(d) }, onSacarPersona = onSacar, onCancelar = { aSacar = null })
+        return
+    }
     if (confirmarSacar) {
         AlertDialog(
             onDismissRequest = { confirmarSacar = false },
@@ -680,7 +692,7 @@ private fun MiembroDialog(
                                 Text(d.modelo)
                                 Text("Usado ${haceCuanto(d.ultimo)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { onSacarDispositivo(d) }) { Text("Sacar") }
+                            TextButton(onClick = { aSacar = d }) { Text("Sacar") }
                         }
                     }
                 }
@@ -695,6 +707,64 @@ private fun MiembroDialog(
         },
         confirmButton = {
             TextButton(onClick = { onGuardar(nombre, admin, permisos) }, enabled = nombre.isNotBlank()) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
+}
+
+/**
+ * Confirmación para sacar un dispositivo de otra persona, con el modelo y el último uso. Si es su último dispositivo lo
+ * dice: sin usuario, la persona sale de la casa con él (no podría volver a entrar); con usuario, queda sin dispositivos
+ * y se ofrece sacarla. Si administra, lo advierte de forma explícita: sin dispositivos sigue administrando y cuenta
+ * como administradora (Central issue #10).
+ */
+@Composable
+internal fun ConfirmarSacarDispositivo(
+    m: Miembro,
+    d: DispositivoCasa,
+    onSoloDispositivo: () -> Unit,
+    onSacarPersona: () -> Unit,
+    onCancelar: () -> Unit,
+    ahora: Long = System.currentTimeMillis(),
+) {
+    val cs = MaterialTheme.colorScheme
+    val unico = m.dispositivos.size <= 1
+    val sinUsuario = m.usuario == null
+    @Composable fun Advertencia(texto: String) {
+        Surface(color = cs.errorContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Text(texto, Modifier.padding(12.dp), color = cs.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("¿Sacar ${d.modelo} de ${m.nombre}?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Usado ${haceCuanto(d.ultimo, ahora)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                when {
+                    unico && sinUsuario -> Advertencia("Es el único dispositivo de ${m.nombre} y no tiene usuario: al sacarlo, ${m.nombre} sale de la casa.")
+                    unico -> Advertencia("${m.nombre} se queda sin dispositivos. Con su usuario puede volver a entrar; si ya no usa la casa, sacala.")
+                    else -> Text("Ese dispositivo deja de llegar a la Central. Con su usuario puede volver a sumarlo.")
+                }
+                if (unico && m.admin) {
+                    Advertencia(
+                        if (sinUsuario) "${m.nombre} administra la casa: deja de hacerlo. Si es la única que administra, la Central no lo permite: nombrá a otra persona antes."
+                        else "${m.nombre} administra la casa: sin dispositivos sigue administrando y cuenta como administradora aunque nadie la use. Si es un registro viejo, sacala (si es la única que administra, nombrá a otra persona antes).",
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = onSoloDispositivo, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) {
+                    Text(if (unico && sinUsuario) "Sacarlo y que ${m.nombre} salga" else if (unico) "Sacar sólo el dispositivo" else "Sacar")
+                }
+                if (unico && !sinUsuario) {
+                    TextButton(onClick = onSacarPersona, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) {
+                        Text("Sacar a ${m.nombre} de la casa")
+                    }
+                }
+            }
         },
         dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
     )
