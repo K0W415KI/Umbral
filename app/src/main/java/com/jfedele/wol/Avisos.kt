@@ -39,7 +39,7 @@ enum class CanalAviso(val id: String, val nombre: String, val descripcion: Strin
         fun de(tipo: String): CanalAviso = when {
             tipo.startsWith("central_") -> CENTRAL
             tipo == "llego" || tipo == "salio" || tipo == "miembro_nuevo" || tipo == "invitacion_usada" || tipo == "dispositivo_nuevo" ||
-                tipo == "intentos_fallidos" || tipo == "contrasena_cambiada" -> CASA
+                tipo == "intentos_fallidos" || tipo == "contrasena_cambiada" || tipo == "rol_cambiado" -> CASA
             tipo.startsWith("camara") -> CAMARAS
             else -> EQUIPOS
         }
@@ -66,9 +66,13 @@ object Avisos {
         return LoteNovedades(o.optLong("ultimo"), if (o.isNull("yo")) null else o.optString("yo").ifBlank { null }, lista)
     }
 
-    /** Qué mostrar: las novedades nuevas menos las que hablan de este mismo celular (no te avisa que llegaste vos). */
+    /**
+     * Qué mostrar: las novedades nuevas menos las que hablan de este mismo celular (no te avisa que llegaste vos).
+     * Un cambio de rol sí se muestra aunque sea el propio: lo hizo otro (el panel, la pantalla de la Central u otro
+     * administrador), y la persona tiene que enterarse de que ahora administra la casa (Central 1.7.2, issue #10).
+     */
     fun aMostrar(novedades: List<NovedadCentral>, yo: String?): List<NovedadCentral> =
-        novedades.filter { yo == null || it.miembro != yo }
+        novedades.filter { yo == null || it.miembro != yo || it.tipo == "rol_cambiado" }
 
     /**
      * Pide las novedades nuevas y las notifica. La primera vez sólo aprende hasta dónde llegó (no muestra el historial).

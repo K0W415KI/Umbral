@@ -1,5 +1,7 @@
 package com.jfedele.wol
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -104,5 +106,31 @@ class UltimoDispositivoTest {
         rule.onNodeWithText("Sacar a Juan de la casa").performClick()
         assertEquals(1, revocados)
         assertEquals(1, personas)
+    }
+
+    /**
+     * QA del 22/12/2026 (emulador): un miembro migrado de la 1.6 se llama como su celular («Google Android SDK built for
+     * x86_64»). Con ese nombre, «Sacar a … de la casa» ocupa dos renglones y «Cancelar» quedaba encimado.
+     */
+    @Test fun conUnNombreLargoLosBotonesNoSeEnciman() {
+        val largo = "Google Android SDK built for x86_64"
+        fun sinEncimarse(sacar: String) {
+            val a = rule.onNodeWithText(sacar).assertIsDisplayed().getUnclippedBoundsInRoot()
+            val c = rule.onNodeWithText("Cancelar").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("«Cancelar» ($c) tiene que quedar debajo de «$sacar» ($a)", c.top >= a.bottom)
+        }
+        val d = AdminDispositivo("d1", largo, "wol", ahora - 4 * 86_400_000L, ahora - 3 * 86_400_000L,
+            largo, "p1", admin = true, tieneUsuario = true, unico = true)
+        var enCasa by androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            WolTheme(dark = true) {
+                if (!enCasa) ConfirmarRevocar(d, onRevocar = {}, onSacarPersona = {}, onCancelar = {})
+                else ConfirmarSacarDispositivo(fantasma.copy(nombre = largo), viejo.copy(modelo = largo), {}, {}, {}, ahora)
+            }
+        }
+        sinEncimarse("Sacar a $largo de la casa")
+        enCasa = true
+        rule.waitForIdle()
+        sinEncimarse("Sacar a $largo de la casa")
     }
 }

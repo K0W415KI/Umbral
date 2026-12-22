@@ -785,19 +785,24 @@ internal fun ConfirmarRevocar(d: AdminDispositivo, onRevocar: () -> Unit, onSaca
                 }
             }
         },
+        // Los tres botones van en una sola columna: con un nombre largo, «Sacar a … de la casa» ocupa dos renglones
+        // y «Cancelar», puesto aparte como dismissButton, quedaba encimado (QA del 22/12/2026).
         confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
                 TextButton(onClick = onRevocar, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) {
-                    Text(if (d.unico && !d.tieneUsuario) "Revocar y sacar a ${d.nombre}" else if (d.unico) "Revocar sólo el dispositivo" else "Revocar")
+                    Text(
+                        if (d.unico && !d.tieneUsuario) "Revocar y sacar a ${d.nombre}" else if (d.unico) "Revocar sólo el dispositivo" else "Revocar",
+                        textAlign = TextAlign.End,
+                    )
                 }
                 if (d.unico && d.tieneUsuario && onSacarPersona != null) {
                     TextButton(onClick = onSacarPersona, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) {
-                        Text("Sacar a ${d.nombre} de la casa")
+                        Text("Sacar a ${d.nombre} de la casa", textAlign = TextAlign.End)
                     }
                 }
+                TextButton(onClick = onCancelar) { Text("Cancelar") }
             }
         },
-        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
     )
 }
 
@@ -817,7 +822,8 @@ private fun Vinculos(
     val cs = MaterialTheme.colorScheme
     if (dispositivos != null) {
         Text(
-            "Las apps se vinculan solas con Tailscale. Desde acá podés revocar cualquiera.",
+            "El primer celular se une solo con Tailscale; los demás, con una invitación desde Umbral. Desde acá podés " +
+                "revocar cualquiera; si es el último de una persona, te lo avisa.",
             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
@@ -832,7 +838,7 @@ private fun Vinculos(
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "Último uso ${fecha(d.ultimo)}" + if (d.unico) " · su único dispositivo" else "",
+                        "Vinculado ${fecha(d.creado)} · último uso ${fecha(d.ultimo)}" + if (d.unico) " · su único dispositivo" else "",
                         style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                     )
                 }

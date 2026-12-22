@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -762,19 +763,23 @@ internal fun ConfirmarSacarDispositivo(
                 }
             }
         },
+        // Una sola columna con los tres botones: con un nombre largo, «Cancelar» aparte quedaba encimado.
         confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
                 TextButton(onClick = onSoloDispositivo, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) {
-                    Text(if (unico && sinUsuario) "Sacarlo y que ${m.nombre} salga" else if (unico) "Sacar sólo el dispositivo" else "Sacar")
+                    Text(
+                        if (unico && sinUsuario) "Sacarlo y que ${m.nombre} salga" else if (unico) "Sacar sólo el dispositivo" else "Sacar",
+                        textAlign = TextAlign.End,
+                    )
                 }
                 if (unico && !sinUsuario) {
                     TextButton(onClick = onSacarPersona, colors = ButtonDefaults.textButtonColors(contentColor = cs.error)) {
-                        Text("Sacar a ${m.nombre} de la casa")
+                        Text("Sacar a ${m.nombre} de la casa", textAlign = TextAlign.End)
                     }
                 }
+                TextButton(onClick = onCancelar) { Text("Cancelar") }
             }
         },
-        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
     )
 }
 
