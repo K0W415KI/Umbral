@@ -151,7 +151,12 @@ fun CentralAdminScreen(
         val usuario = resolver(cliente.usuario())
         val act = (cliente.actualizacion() as? AdminResult.Ok)?.value
         val cams = (cliente.camaras() as? AdminResult.Ok)?.value
-        val disp = (cliente.dispositivos() as? AdminResult.Ok)?.value
+        val disp = (cliente.dispositivos() as? AdminResult.Ok)?.value?.let { lista ->
+            // Cuál es este celular y cuál es la persona de la sesión, para avisar antes de revocarse a uno mismo.
+            val mio = (Central.misDispositivos(actual) as? CentralResult.Ok)?.value?.firstOrNull { it.este }?.id
+            val personaSesion = (cliente.personaDeLaSesion() as? AdminResult.Ok)?.value
+            CentralAdmin.marcar(lista, mio, personaSesion, conClaveDelCelular = claveMiembro != null && cliente.token == claveMiembro)
+        }
         val busq = (cliente.encontradas() as? AdminResult.Ok)?.value
         val rt = (cliente.router() as? AdminResult.Ok)?.value
         ui = ui.copy(
@@ -366,7 +371,12 @@ fun CentralAdminScreen(
             onSacarPersona = d.persona?.let { id ->
                 {
                     aRevocar = null
-                    scope.launch { resolver(cliente.sacarPersona(id))?.let { aviso("${d.nombre} ya no es parte de la casa"); cargar() } }
+                    scope.launch {
+                        resolver(cliente.sacarPersona(id))?.let {
+                            aviso(if (d.deLaSesion) "Sacaste a la persona con la que habías entrado: volvé a entrar con otra" else "${d.nombre} ya no es parte de la casa")
+                            cargar()
+                        }
+                    }
                 }
             },
             onCancelar = { aRevocar = null },
@@ -777,6 +787,10 @@ internal fun ConfirmarRevocar(d: AdminDispositivo, onRevocar: () -> Unit, onSaca
                     d.unico -> Advertencia("${d.nombre} se queda sin dispositivos. Con su usuario puede volver a entrar; si ya no usa la casa, sacala.")
                     else -> Text("Ese dispositivo deja de llegar a la Central. Con su usuario puede volver a sumarlo.")
                 }
+                if (d.este) Advertencia("Es este celular: al revocarlo, Umbral deja de entrar a la casa desde acá.")
+                if (d.deLaSesion && d.unico) {
+                    Advertencia("${d.nombre} es la persona con la que entraste a administrar: si la sacás, esta pantalla se cierra y hay que volver a entrar con otra.")
+                }
                 if (d.unico && d.admin) {
                     Advertencia(
                         if (d.tieneUsuario) "${d.nombre} administra la casa: sin dispositivos sigue administrando y cuenta como administradora aunque nadie la use. Si es un registro viejo, sacala (si es la única que administra, nombrá a otra persona antes)."
@@ -834,11 +848,11 @@ private fun Vinculos(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "${d.nombre} · ${d.modelo.ifBlank { nombreApp(d.app) }}" + if (d.admin) " · administra" else "",
+                        "${d.nombre} · ${d.modelo.ifBlank { nombreApp(d.app) }}" + (if (d.admin) " · administra" else "") + if (d.este) " · este celular" else "",
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "Vinculado ${fecha(d.creado)} · último uso ${fecha(d.ultimo)}" + if (d.unico) " · su único dispositivo" else "",
+                        (if (d.este) "Este celular · " else "") + "Vinculado ${fecha(d.creado)} · último uso ${fecha(d.ultimo)}" + if (d.unico) " · su único dispositivo" else "",
                         style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                     )
                 }

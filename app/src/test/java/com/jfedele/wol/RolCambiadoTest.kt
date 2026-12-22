@@ -17,6 +17,9 @@ class RolCambiadoTest {
 
     @Test fun elCambioDeRolVaAlCanalDeCasa() {
         assertEquals(CanalAviso.CASA, CanalAviso.de("rol_cambiado"))
+        // Central 1.7.2: sacar a alguien o revocarle un dispositivo también queda anotado para quienes administran.
+        assertEquals(CanalAviso.CASA, CanalAviso.de("persona_sacada"))
+        assertEquals(CanalAviso.CASA, CanalAviso.de("dispositivo_revocado"))
     }
 
     @Test fun aQuienNombranAdministradorLeLlegaElAviso() {

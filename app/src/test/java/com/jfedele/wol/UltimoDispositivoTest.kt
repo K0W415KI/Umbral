@@ -133,4 +133,35 @@ class UltimoDispositivoTest {
         rule.waitForIdle()
         sinEncimarse("Sacar a $largo de la casa")
     }
+
+    /**
+     * QA-7 y QA-8: con dos registros del mismo modelo, la lista y la confirmación dicen cuál es este celular, y avisan
+     * si la persona es la misma con la que se entró a administrar.
+     */
+    @Test fun marcaEsteCelularYLaPersonaDeLaSesion() {
+        val viejoD = AdminDispositivo("d1", "Juan", "wol", 1, 2, "motorola edge 60 fusion", "p-viejo", admin = true, tieneUsuario = true, unico = true)
+        val nuevoD = AdminDispositivo("d2", "Juan", "wol", 3, 4, "motorola edge 60 fusion", "p-nuevo", admin = true, tieneUsuario = false, unico = true)
+        // Entró con la cuenta del registro viejo desde el celular nuevo.
+        val conCuenta = CentralAdmin.marcar(listOf(viejoD, nuevoD), miDispositivo = "d2", personaSesion = "p-viejo", conClaveDelCelular = false)
+        assertEquals(listOf(false, true), conCuenta.map { it.este })
+        assertEquals(listOf(true, false), conCuenta.map { it.deLaSesion })
+        // Entró con la clave del propio celular: la persona de la sesión es la dueña de este celular.
+        val conClave = CentralAdmin.marcar(listOf(viejoD, nuevoD), miDispositivo = "d2", personaSesion = null, conClaveDelCelular = true)
+        assertEquals(listOf(false, true), conClave.map { it.deLaSesion })
+        // Sin saber cuál es este celular (Central anterior, clave bloqueada) no se marca nada.
+        assertTrue(CentralAdmin.marcar(listOf(viejoD, nuevoD), null, null, true).none { it.este || it.deLaSesion })
+        assertEquals("p-viejo", CentralAdmin.parsePersonaSesion("""{"usuario":"juan","persona":"p-viejo","rol":"PANEL"}"""))
+        assertNull(CentralAdmin.parsePersonaSesion("""{"usuario":"juan","persona":null,"rol":"PANEL"}"""))
+        assertNull(CentralAdmin.parsePersonaSesion("""{"usuario":"juan"}"""))
+
+        rule.setContent { WolTheme(dark = true) { ConfirmarRevocar(conCuenta[0], onRevocar = {}, onSacarPersona = {}, onCancelar = {}) } }
+        rule.onNodeWithText("es la persona con la que entraste a administrar", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Es este celular", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun avisaAntesDeRevocarEsteCelular() {
+        val d = AdminDispositivo("d2", "Juan", "wol", 3, 4, "motorola edge 60 fusion", "p-nuevo", admin = true, tieneUsuario = false, unico = true, este = true)
+        rule.setContent { WolTheme(dark = true) { ConfirmarRevocar(d, onRevocar = {}, onSacarPersona = {}, onCancelar = {}) } }
+        rule.onNodeWithText("Es este celular: al revocarlo, Umbral deja de entrar a la casa desde acá.").assertIsDisplayed()
+    }
 }

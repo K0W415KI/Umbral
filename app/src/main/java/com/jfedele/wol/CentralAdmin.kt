@@ -67,6 +67,8 @@ data class AdminDispositivo(
     val id: String, val nombre: String, val app: String, val creado: Long, val ultimo: Long,
     val modelo: String = "", val persona: String? = null, val admin: Boolean = false,
     val tieneUsuario: Boolean = true, val unico: Boolean = false,
+    /** Es el celular que se tiene en la mano, y es de la persona con la que se entró a administrar (ver [CentralAdmin.marcar]). */
+    val este: Boolean = false, val deLaSesion: Boolean = false,
 )
 
 /** Actualizaciones de la Central (se actualiza sola desde GitHub Releases). */
@@ -138,6 +140,10 @@ class CentralAdmin(
 
     suspend fun info(): AdminResult<AdminInfo> = pedir("GET", "/api/v1/admin/central").map { parseInfo(it.texto()) }
     suspend fun equipos(): AdminResult<List<AdminEquipo>> = pedir("GET", "/api/v1/admin/equipos").map { parseEquipos(it.texto()) }
+    /** Qué persona de la casa es la sesión (Central 1.7.2+; null con una anterior, con la clave del celular o con el QR). */
+    suspend fun personaDeLaSesion(): AdminResult<String?> =
+        pedir("GET", "/api/v1/admin/usuario").map { parsePersonaSesion(it.texto()) }
+
     suspend fun usuario(): AdminResult<String?> =
         pedir("GET", "/api/v1/admin/usuario").map { JSONObject(it.texto()).let { o -> if (o.isNull("usuario")) null else o.getString("usuario") } }
 
@@ -327,6 +333,20 @@ class CentralAdmin(
                 )
             }
             return AdminBusqueda(o.optBoolean("buscando"), if (o.isNull("ultimaBusqueda")) null else o.optLong("ultimaBusqueda"), lista)
+        }
+
+        fun parsePersonaSesion(json: String): String? =
+            JSONObject(json).let { o -> if (o.isNull("persona")) null else o.optString("persona").ifBlank { null } }
+
+        /**
+         * Marca en la lista cuál es este celular ([miDispositivo], lo dice la Central en «Mis dispositivos») y cuáles son
+         * de la persona con la que se entró a administrar: la de la sesión ([personaSesion]) o, si se entró con la clave
+         * del propio celular ([conClaveDelCelular]), la dueña de este celular. Con dos registros del mismo modelo es lo
+         * que evita revocar el propio por error.
+         */
+        fun marcar(lista: List<AdminDispositivo>, miDispositivo: String?, personaSesion: String?, conClaveDelCelular: Boolean): List<AdminDispositivo> {
+            val persona = personaSesion ?: if (conClaveDelCelular) lista.firstOrNull { it.id == miDispositivo }?.persona else null
+            return lista.map { it.copy(este = miDispositivo != null && it.id == miDispositivo, deLaSesion = persona != null && it.persona == persona) }
         }
 
         fun parseDispositivos(json: String): List<AdminDispositivo> {
