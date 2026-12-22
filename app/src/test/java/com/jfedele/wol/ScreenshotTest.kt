@@ -64,6 +64,23 @@ class ScreenshotTest {
         ),
     )
 
+    // Central issue #10: sacar el último dispositivo de alguien que administra.
+    private val celularViejo = DispositivoCasa("d1", "motorola edge 60 fusion", ahora - 3 * 86_400_000L)
+    private val registroViejo = Miembro("p1", "Juan (celular viejo)", "motorola edge 60 fusion", admin = true, lugar = null,
+        ultimo = celularViejo.ultimo, usuario = "juan", permisos = PermisosCasa.TODOS, dispositivos = listOf(celularViejo))
+
+    @Test fun sacarUltimoDispositivoDark() = shot("18_sacar_ultimo_dispositivo", true) {
+        ConfirmarSacarDispositivo(registroViejo, celularViejo, {}, {}, {}, ahora)
+    }
+
+    @Test fun revocarUltimoDispositivoDark() = shot("19_revocar_ultimo_dispositivo", true) {
+        ConfirmarRevocar(
+            AdminDispositivo("d1", "Juan", "wol", ahora - 4 * 86_400_000L, ahora - 3 * 86_400_000L,
+                "motorola edge 60 fusion", "p1", admin = true, tieneUsuario = true, unico = true),
+            onRevocar = {}, onSacarPersona = {}, onCancelar = {},
+        )
+    }
+
     @Test fun casaDark() = shot("11_casa", true) { CasaContent(CasaUi(grupo), hayCentral = true, ahora = ahora) }
     @Test fun casaLight() = shot("12_casa_claro", false) {
         CasaContent(CasaUi(grupo.copy(yo = "m3", administro = false)), hayCentral = true, ahora = ahora)

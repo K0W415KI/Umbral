@@ -59,7 +59,17 @@ data class AdminRouter(val configurado: Boolean, val url: String = "", val usuar
 data class AdminEquipoRed(val mac: String, val ip: String, val nombre: String, val activo: Boolean, val interfaz: String)
 
 /** Un celular o app vinculado solo a la Central (Central 1.3.0+). */
-data class AdminDispositivo(val id: String, val nombre: String, val app: String, val creado: Long, val ultimo: Long)
+/**
+ * Un dispositivo de alguien de la casa. [nombre]: el de su persona. Desde la Central 1.7.2: [modelo], [persona],
+ * [admin] (la persona administra), [tieneUsuario] y [unico] (es su único dispositivo), para avisar antes de revocarlo.
+ */
+data class AdminDispositivo(
+    val id: String, val nombre: String, val app: String, val creado: Long, val ultimo: Long,
+    val modelo: String = "", val persona: String? = null, val admin: Boolean = false,
+    val tieneUsuario: Boolean = true, val unico: Boolean = false,
+    /** Es el celular que se tiene en la mano, y es de la persona con la que se entró a administrar (ver [CentralAdmin.marcar]). */
+    val este: Boolean = false, val deLaSesion: Boolean = false,
+)
 
 /** Actualizaciones de la Central (se actualiza sola desde GitHub Releases). */
 data class AdminActualizacion(
@@ -130,6 +140,10 @@ class CentralAdmin(
 
     suspend fun info(): AdminResult<AdminInfo> = pedir("GET", "/api/v1/admin/central").map { parseInfo(it.texto()) }
     suspend fun equipos(): AdminResult<List<AdminEquipo>> = pedir("GET", "/api/v1/admin/equipos").map { parseEquipos(it.texto()) }
+    /** Qué persona de la casa es la sesión (Central 1.7.2+; null con una anterior, con la clave del celular o con el QR). */
+    suspend fun personaDeLaSesion(): AdminResult<String?> =
+        pedir("GET", "/api/v1/admin/usuario").map { parsePersonaSesion(it.texto()) }
+
     suspend fun usuario(): AdminResult<String?> =
         pedir("GET", "/api/v1/admin/usuario").map { JSONObject(it.texto()).let { o -> if (o.isNull("usuario")) null else o.getString("usuario") } }
 
@@ -222,6 +236,9 @@ class CentralAdmin(
     }
 
     suspend fun revocar(id: String): AdminResult<Unit> = pedir("DELETE", "/api/v1/admin/dispositivos/$id").map { }
+
+    /** Saca a una persona de la casa (todos sus dispositivos). La Central contesta 409 si es la única que administra. */
+    suspend fun sacarPersona(id: String): AdminResult<Unit> = pedir("DELETE", "/api/v1/grupo/$id").map { }
 
     suspend fun buscarActualizacion(): AdminResult<AdminActualizacion> =
         pedir("POST", "/api/v1/admin/actualizacion/buscar").map { parseActualizacion(it.texto()) }
@@ -318,10 +335,29 @@ class CentralAdmin(
             return AdminBusqueda(o.optBoolean("buscando"), if (o.isNull("ultimaBusqueda")) null else o.optLong("ultimaBusqueda"), lista)
         }
 
+        fun parsePersonaSesion(json: String): String? =
+            JSONObject(json).let { o -> if (o.isNull("persona")) null else o.optString("persona").ifBlank { null } }
+
+        /**
+         * Marca en la lista cuál es este celular ([miDispositivo], lo dice la Central en «Mis dispositivos») y cuáles son
+         * de la persona con la que se entró a administrar: la de la sesión ([personaSesion]) o, si se entró con la clave
+         * del propio celular ([conClaveDelCelular]), la dueña de este celular. Con dos registros del mismo modelo es lo
+         * que evita revocar el propio por error.
+         */
+        fun marcar(lista: List<AdminDispositivo>, miDispositivo: String?, personaSesion: String?, conClaveDelCelular: Boolean): List<AdminDispositivo> {
+            val persona = personaSesion ?: if (conClaveDelCelular) lista.firstOrNull { it.id == miDispositivo }?.persona else null
+            return lista.map { it.copy(este = miDispositivo != null && it.id == miDispositivo, deLaSesion = persona != null && it.persona == persona) }
+        }
+
         fun parseDispositivos(json: String): List<AdminDispositivo> {
             val a = JSONObject(json).optJSONArray("dispositivos") ?: return emptyList()
             return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
-                AdminDispositivo(it.getString("id"), it.optString("nombre"), it.optString("app"), it.optLong("creado"), it.optLong("ultimo"))
+                AdminDispositivo(
+                    it.getString("id"), it.optString("nombre"), it.optString("app"), it.optLong("creado"), it.optLong("ultimo"),
+                    modelo = it.optString("modelo"),
+                    persona = if (it.isNull("persona")) null else it.optString("persona").ifBlank { null },
+                    admin = it.optBoolean("admin"), tieneUsuario = it.optBoolean("tieneUsuario", true), unico = it.optBoolean("unico"),
+                )
             }
         }
 
