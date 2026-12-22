@@ -38,7 +38,7 @@ enum class CanalAviso(val id: String, val nombre: String, val descripcion: Strin
     companion object {
         fun de(tipo: String): CanalAviso = when {
             tipo.startsWith("central_") -> CENTRAL
-            tipo == "llego" || tipo == "salio" || tipo == "miembro_nuevo" || tipo == "dispositivo_nuevo" ||
+            tipo == "llego" || tipo == "salio" || tipo == "miembro_nuevo" || tipo == "invitacion_usada" || tipo == "dispositivo_nuevo" ||
                 tipo == "intentos_fallidos" || tipo == "contrasena_cambiada" -> CASA
             tipo.startsWith("camara") -> CAMARAS
             else -> EQUIPOS
