@@ -76,6 +76,8 @@ object BuscarCentral {
     }
 
     fun esTailscale(ip: String): Boolean {
+        // El nombre MagicDNS de la Central (`<equipo>.<tailnet>.ts.net`, desde la Central 1.7.1): es por Tailscale.
+        if (ip.trim().lowercase().endsWith(".ts.net")) return true
         val p = ip.split('.').mapNotNull { it.toIntOrNull() }
         return p.size == 4 && p[0] == 100 && p[1] in 64..127
     }

@@ -48,7 +48,8 @@ class InvitacionesTest {
             "central":{"nombre":"SM-A055M","hosts":["192.168.0.60","100.64.0.10"],"puerto":47812,"pasarela":47813}}"""
         val l = CuentaCasa.parseAlta(json, "Casa", listOf("central.tailnet.ts.net"))!!
         assertEquals("SM-A055M", l.name)
-        assertEquals(listOf("100.64.0.10", "192.168.0.60", "central.tailnet.ts.net"), l.hosts)
+        // Desde la 2.3.1 (m5) el nombre MagicDNS cuenta como Tailscale: va con la IP de Tailscale, antes de la de casa.
+        assertEquals(listOf("100.64.0.10", "central.tailnet.ts.net", "192.168.0.60"), l.hosts)
         assertEquals("avisos-0123456789abcdef", l.claveAvisos)
         assertNull(CuentaCasa.parseAlta("""{"error":"x"}""", "Casa", emptyList()))
     }

@@ -100,14 +100,22 @@ fun UmbralApp(repo: PcRepository, incomingLink: String? = null, onLinkHandled: (
     // Una invitación (umbral://unirse) abre su propia pantalla; un QR de la Central o del Monitor, Equipos.
     var invitacion by rememberSaveable { mutableStateOf<String?>(null) }
     val esInvitacion = CuentaCasa.parseInvitacion(incomingLink) != null
+    // Con forma de invitación pero sin ninguna dirección de casa o de Tailscale: no se abre (m9).
+    val invitacionRechazada = !esInvitacion && CuentaCasa.pareceInvitacion(incomingLink)
     LaunchedEffect(incomingLink) {
         when {
             incomingLink == null -> Unit
             esInvitacion -> { invitacion = incomingLink; onLinkHandled() }
+            invitacionRechazada -> {
+                android.widget.Toast.makeText(
+                    ctx, "Ese enlace de invitación no es de una Central de casa: no se abrió.", android.widget.Toast.LENGTH_LONG,
+                ).show()
+                onLinkHandled()
+            }
             else -> pestana = Pestana.EQUIPOS
         }
     }
-    val enlaceEquipos = incomingLink.takeIf { !esInvitacion }
+    val enlaceEquipos = incomingLink.takeIf { !esInvitacion && !invitacionRechazada }
 
     // Al volver a la app: si está en un Wi-Fi (para probar primero la red de casa) y quién es en el grupo.
     // Si el vínculo es con la clave del QR (no es de un miembro), pide su propia clave por Tailscale.

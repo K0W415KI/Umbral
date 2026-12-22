@@ -63,7 +63,7 @@ No necesita pisar la casa, ni para unirse ni para usar la app:
 | **Calidad del video** | El video sale por la subida de internet de casa, pasando por la Central. Si Tailscale no logra conexión directa entre los dos (pasa a veces con CGNAT), usa sus servidores de relevo y puede andar más lento | Elegir una calidad más baja, opción que ya existe en el módulo de cámaras. Probarlo con un invitado real. |
 | **Varios mirando a la vez** | Cada persona mirando desde afuera es otro video pasando por la Central y por la subida de casa | Para una familia alcanza. Si hiciera falta, limitar los videos simultáneos en la pasarela. |
 | **Nunca va a la casa** | Usa siempre la pasarela, nunca la conexión directa por el Wi-Fi | No hace falta nada. |
-| **La invitación vence antes de que instale todo** | `/unirse` responde 410 `invitacion_vencida` | Umbral le muestra «Pedile una invitación nueva a [admin]», y el administrador genera otra en un toque. |
+| **La invitación vence antes de que instale todo** | `/unirse` responde 410 `codigo_vencido` (durante una semana; después la invitación ya no existe y es 401 `codigo_invalido`) | Umbral le muestra «Pedile una invitación nueva a [admin]», y el administrador genera otra en un toque. |
 
 ## Permisos
 
@@ -94,11 +94,11 @@ Lo define el administrador al invitar y lo puede cambiar después desde la ficha
   - `/api/v1/vincular`: con la casa vacía, igual que hoy; con miembros, 403 `necesita_invitacion`.
 - **Reglas de las invitaciones:**
   - el código es de 32 bytes al azar (Base64 URL, como las claves);
-  - cuando vence se borra sola;
+  - cuando vence se borra sola: se guarda una semana para contestar «venció» y después desaparece (Central 1.7.1);
   - como mucho 10 invitaciones pendientes por casa.
 - **Novedades:**
   - `invitacion_usada`, para los administradores;
-  - `invitacion_vencida`: opcional, sólo para quien la creó.
+  - `invitacion_vencida`: opcional, sólo para quien la creó (no está hecha).
 - **Panel web:** listar las invitaciones pendientes y revocarlas.
 - **Puesta en marcha:** en la consola de Tailscale, desactivar el vencimiento de la clave de la Central (*Disable key expiry*). Si vence, todos los invitados se quedan sin acceso.
 

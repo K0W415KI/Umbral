@@ -296,7 +296,8 @@ object Central {
                             return@withContext CentralResult.Ok(parse(text), host)
                         }
                         401 -> return@withContext CentralResult.Unauthorized
-                        400, 403, 404, 409, 410, 429 -> {
+                        // Los 5xx también traen el motivo (por ejemplo 503 grupo_ilegible): no son «no responde» (n2).
+                        400, 403, 404, 409, 410, 429, in 500..599 -> {
                             val e = runCatching { JSONObject(conn.errorStream.bufferedReader().use { it.readText() }) }.getOrNull()
                             return@withContext CentralResult.Rejected(code, e?.optString("error").orEmpty(), e?.optString("detalle").orEmpty())
                         }
