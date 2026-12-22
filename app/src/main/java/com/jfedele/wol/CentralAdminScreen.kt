@@ -788,7 +788,7 @@ internal fun ConfirmarRevocar(d: AdminDispositivo, onRevocar: () -> Unit, onSaca
                     else -> Text("Ese dispositivo deja de llegar a la Central. Con su usuario puede volver a sumarlo.")
                 }
                 if (d.este) Advertencia("Es este celular: al revocarlo, Umbral deja de entrar a la casa desde acá.")
-                if (d.deLaSesion && d.unico) {
+                if (d.deLaSesion && d.unico && !d.este) {
                     Advertencia("${d.nombre} es la persona con la que entraste a administrar: si la sacás, esta pantalla se cierra y hay que volver a entrar con otra.")
                 }
                 if (d.unico && d.admin) {
